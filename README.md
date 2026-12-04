@@ -13,6 +13,12 @@ auto run
 auto run -r vm
 ```
 
+ACE 验收测试（需设置 `AUTO_UI_ENGINE=ace` 与 `AUTO_UI_ACE_BIN`）：
+
+```sh
+python tests/ace_acceptance.py
+```
+
 前端端口：`17842`。
 
 源码包含原生桌面制品声明；clone 后不附带 exe，使用 `auto build -r rust` 生成后再使用原生制品路径。
