@@ -109,6 +109,24 @@ def inst_states(ev: dict, inst: int = 0) -> dict[str, object]:
 
 
 class LauncherAceAcceptanceTests(unittest.TestCase):
+    def test_registry_snapshot_routes_repeated_picks(self) -> None:
+        _, ev = run_ace_launcher(
+            script=(
+                "6:send:0:HostSnapshot:011-calculator\t计算器\tcalculator\ttool\n"
+                "014-weather\t天气\tcloud\tweather,"
+                "12:send:0:SetQ:calc,18:send:0:Pick,24:send:0:Open,"
+                "27:send:0:SetQ:calc,32:send:0:Pick"
+            ),
+            hold_ms=29000,
+            min_frames=40,
+            tick_ms=110,
+        )
+        state = inst_states(ev)
+        self.assertEqual(state["hosted"], "1")
+        self.assertEqual(state["launch_seq"], 2)
+        self.assertEqual(state["__desktop_cmd"], "launch\t011-calculator")
+        self.assertEqual(state["last"], "011-calculator")
+
     def test_01_boot_query_filter_and_mode_switch(self) -> None:
         """Boot, SetQ('calc') filtering, and SwitchMode(palette <-> grid)."""
         _, ev = run_ace_launcher(

@@ -23,7 +23,7 @@ use themes.themes: Auto
 
 widget App {
     msg {
-        Init, SetQ(str), ApplyFilter, MoveUp, MoveDown, MoveLeft, MoveRight,
+        Init, HostSnapshot(str), SetQ(str), ApplyFilter, MoveUp, MoveDown, MoveLeft, MoveRight,
         Pick, Escape, SwitchMode, Open, Close, Launch(str), PickCat(str),
         OpenActions, RunAction, MoveActionUp, MoveActionDown,
         SetAppsOk(str), SetQlOk(str), SetImeComposing(str), RestoreProviders,
@@ -35,6 +35,7 @@ widget App {
         // ---- 接缝状态（desktop 宿主注入；独立模式恒默认值）----
         var visible str = "0"       // overlay 门控：宿主 SummonLauncher 置 "1"
         var hosted str = "0"        // 宿主挂载时写 "1"：隐藏独立模式的开门按钮
+        var launch_seq int = 0
         var __desktop_cmd str = ""  // 上行命令总线（DesktopBus v1 记录形）
         var __focus_input str = "0" // 聚焦请求：置 "1" → 宿主聚焦 palette 输入框（消费即清零）
 
@@ -524,6 +525,8 @@ widget App {
                             text f"Last launched: ${.last}" { style: "text-sm text-muted-foreground" }
                         }
                     }
+                } else {
+                    button "打开启动器" { onclick: .Open, variant: "primary" }
                 }
             }
         }
@@ -564,6 +567,38 @@ widget App {
             if r4 != "" { .recent.push(r4) }
             .RecomputeAdmit()
             .ApplyFilter()
+        }
+
+        // Only display registry entries sent by the parent desktop.
+        .HostSnapshot(payload) -> {
+            .hosted = "1"
+            .apps_names = []
+            .apps_titles = []
+            .apps_icons = []
+            .apps_cats = []
+            .apps_colors = []
+            .apps_lns = []
+            .apps_lts = []
+            .ql_ids = []
+            .ql_titles = []
+            .ql_urls = []
+            .ql_kinds = []
+            .ql_lns = []
+            .ql_lts = []
+            let lines = payload.split("\n")
+            for line in lines {
+                let parts = line.split("\t")
+                if parts.len() == 4 {
+                    .apps_names.push(parts[0])
+                    .apps_titles.push(parts[1])
+                    .apps_icons.push(parts[2])
+                    .apps_cats.push(parts[3])
+                    .apps_colors.push("#387db8")
+                    .apps_lns.push(parts[0].lower())
+                    .apps_lts.push(parts[1].lower())
+                }
+            }
+            .Open()
         }
 
         .Open -> {
@@ -1555,6 +1590,7 @@ widget App {
                 .__desktop_cmd = "open\t" + target
             } else {
                 .__desktop_cmd = "launch\t" + name
+                .launch_seq = .launch_seq + 1
             }
             .visible = "0"
             .actions_open = "0"
