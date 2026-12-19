@@ -64,6 +64,7 @@ widget App {
         var query_cancelled str = "0"  // Close/取消后迟到响应必须丢弃
         var load_state str = "ready"   // ready | loading | error | empty
         var load_error str = ""
+        var stale_selection str = "0"  // "1"=selected item removed on live refresh; require re-select
         // 动作菜单（T-03）：Ctrl+Enter 打开；Esc 先关菜单
         var actions_open str = "0"
         var action_sel int = 0
@@ -571,6 +572,9 @@ widget App {
 
         // Only display registry entries sent by the parent desktop.
         .HostSnapshot(payload) -> {
+            var prev_visible str = .visible
+            var prev_provider str = .sel_provider
+            var prev_result_id str = .sel_result_id
             .hosted = "1"
             .apps_names = []
             .apps_titles = []
@@ -585,18 +589,121 @@ widget App {
             .ql_kinds = []
             .ql_lns = []
             .ql_lts = []
-            let lines = payload.split("\n")
-            for line in lines {
-                let parts = line.split("\t")
-                if parts.len() == 4 {
-                    .apps_names.push(parts[0])
-                    .apps_titles.push(parts[1])
-                    .apps_icons.push(parts[2])
-                    .apps_cats.push(parts[3])
-                    .apps_colors.push("#387db8")
-                    .apps_lns.push(parts[0].lower())
-                    .apps_lts.push(parts[1].lower())
+            .stale_selection = "0"
+            .load_error = ""
+            var bad str = ""
+            var new_names = []
+            var new_titles = []
+            var new_icons = []
+            var new_cats = []
+            var new_colors = []
+            var new_lns = []
+            var new_lts = []
+            if payload != "" {
+                let lines = payload.split("\n")
+                var li int = 0
+                while li < lines.len() {
+                    let line = lines[li]
+                    if line != "" {
+                        if line.contains("\r") {
+                            bad = "invalid catalog snapshot: control character"
+                        } else {
+                            let parts = line.split("\t")
+                            if parts.len() != 4 {
+                                bad = "invalid catalog snapshot: column count"
+                            } else {
+                                let rid = parts[0]
+                                let rtitle = parts[1]
+                                let ricon = parts[2]
+                                let rcat = parts[3]
+                                if rid == "" || rid.trim() == "" || rid.contains(" ") || rtitle == "" || rtitle.trim() == "" {
+                                    bad = "invalid catalog snapshot: empty identity or title"
+                                } else {
+                                    var dup int = 0
+                                    var di int = 0
+                                    while di < new_names.len() {
+                                        if new_names[di] == rid {
+                                            dup = 1
+                                        }
+                                        di = di + 1
+                                    }
+                                    if dup == 1 {
+                                        bad = "invalid catalog snapshot: duplicate id"
+                                    } else {
+                                        new_names.push(rid)
+                                        new_titles.push(rtitle)
+                                        new_icons.push(ricon)
+                                        new_cats.push(rcat)
+                                        new_colors.push("#387db8")
+                                        new_lns.push(rid.lower())
+                                        new_lts.push(rtitle.lower())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    li = li + 1
                 }
+            }
+            if bad != "" {
+                .ranked = []
+                .gridrows = []
+                .nres = 0
+                .count = "0 apps"
+                .gcount = "0 apps"
+                .sel = 0
+                .gsel = 0
+                .sel_result_id = ""
+                .sel_provider = ""
+                .sel_target = ""
+                .actions_open = "0"
+                .stale_selection = "1"
+                .load_state = "error"
+                .load_error = bad
+                .visible = "1"
+                return
+            }
+            .apps_names = new_names
+            .apps_titles = new_titles
+            .apps_icons = new_icons
+            .apps_cats = new_cats
+            .apps_colors = new_colors
+            .apps_lns = new_lns
+            .apps_lts = new_lts
+            if prev_visible == "1" {
+                // Live refresh while open: keep valid identity, refuse stale removed target.
+                .load_state = "ready"
+                .load_error = ""
+                var still_present int = 0
+                if prev_provider == "apps" && prev_result_id != "" {
+                    var pi int = 0
+                    while pi < .apps_names.len() {
+                        if .apps_names[pi] == prev_result_id {
+                            still_present = 1
+                        }
+                        pi = pi + 1
+                    }
+                }
+                if prev_provider == "apps" && prev_result_id != "" && still_present == 0 {
+                    .sel = 0
+                    .sel_result_id = ""
+                    .sel_provider = ""
+                    .sel_target = ""
+                    .actions_open = "0"
+                    .stale_selection = "1"
+                    .load_error = "selected item removed"
+                } else {
+                    .sel_provider = prev_provider
+                    .sel_result_id = prev_result_id
+                }
+                .ApplyFilter()
+                if .stale_selection == "1" {
+                    .sel_result_id = ""
+                    .sel_provider = ""
+                    .sel_target = ""
+                    .actions_open = "0"
+                }
+                return
             }
             .Open()
         }
@@ -606,8 +713,14 @@ widget App {
             .mode = "palette"
             .sel = 0
             .sel_result_id = ""
+            .sel_provider = ""
+            .sel_target = ""
             .actions_open = "0"
-            .load_state = "ready"
+            .stale_selection = "0"
+            if .load_state != "error" {
+                .load_state = "ready"
+                .load_error = ""
+            }
             .__focus_input = "1"
             // R7：会话开始清除取消，允许新 query 生效
             .query_cancelled = "0"
@@ -624,6 +737,8 @@ widget App {
 
         .SetQ(t) -> {
             .q = t
+            .stale_selection = "0"
+            .load_error = ""
             .query_id = .query_id + 1
             .active_query_id = .query_id
             .query_cancelled = "0"
@@ -1078,7 +1193,11 @@ widget App {
             if .nres == 0 {
                 .count = "0 apps"
                 .load_state = "empty"
+                .sel = 0
                 .sel_result_id = ""
+                .sel_provider = ""
+                .sel_target = ""
+                .actions_open = "0"
             } else {
                 if .load_state == "loading" {
                     .load_state = "ready"
@@ -1157,6 +1276,8 @@ widget App {
             } else {
             if .mode == "palette" {
                 if .nres > 0 {
+                    .stale_selection = "0"
+                    .load_error = ""
                     if .sel > 0 {
                         .sel = .sel - 1
                     } else {
@@ -1194,6 +1315,8 @@ widget App {
             } else {
             if .mode == "palette" {
                 if .nres > 0 {
+                    .stale_selection = "0"
+                    .load_error = ""
                     if .sel < .nres - 1 {
                         .sel = .sel + 1
                     } else {
@@ -1258,6 +1381,12 @@ widget App {
         // Enter：启动当前焦点项（按 result_id/实体键；IME 组合中不触发）
         .Pick -> {
             if .visible == "1" {
+            if .load_state == "error" {
+                return
+            }
+            if .stale_selection == "1" {
+                return
+            }
             if .ime_composing == "1" {
                 // R-02/L03：组合中 Enter 交输入法，不启动
             } else {
@@ -1423,6 +1552,11 @@ widget App {
                 i = i + 1
             }
             if found >= 0 {
+                if .load_state == "error" {
+                    return
+                }
+                .stale_selection = "0"
+                .load_error = ""
                 .sel = found
                 .sel_result_id = .ranked[found].name
                 .sel_provider = .ranked[found].provider
@@ -1441,18 +1575,23 @@ widget App {
                 i = i + 1
             }
             if found >= 0 {
-                // R5-P1：grid 同样按点击行身份；失败/停用路拒绝
+                if .load_state == "error" {
+                    return
+                }
+                .stale_selection = "0"
+                .load_error = ""
+                // R5-P1：grid 同样按点击行身份；准入与键盘 Pick 一致
                 .gsel = found
                 .sel_result_id = .gridrows[found].name
                 .sel_provider = .gridrows[found].provider
                 .sel_target = .gridrows[found].target
                 if .sel_provider == "apps" {
-                    if .apps_ok != "1" {
+                    if .apps_admit != "1" {
                         return
                     }
                 }
                 if .sel_provider == "quicklinks" {
-                    if .ql_ok != "1" {
+                    if .ql_admit != "1" {
                         return
                     }
                 }
@@ -1535,10 +1674,35 @@ widget App {
         // desktop 模式宿主排空 `__desktop_cmd` 执行 LaunchApp；独立模式
         // 总线无人消费，仅演示（441 fallback 边界）。
         .Launch(name) -> {
+            if .load_state == "error" {
+                return
+            }
+            if .stale_selection == "1" {
+                return
+            }
+            if name == "" || name.contains("\t") || name.contains("\n") || name.contains("\r") {
+                return
+            }
             // R5-P1/AC-09：执行入口再校验 provider 门
             if .sel_provider == "apps" {
                 if .apps_admit != "1" {
                     return
+                }
+                // Hosted mode: refuse launching any ID absent from the active catalog snapshot.
+                if .hosted == "1" {
+                    var in_cat int = 0
+                    var ci int = 0
+                    while ci < .apps_names.len() {
+                        if .apps_names[ci] == name {
+                            in_cat = 1
+                        }
+                        ci = ci + 1
+                    }
+                    if in_cat == 0 {
+                        .load_error = "selected item not in catalog"
+                        .actions_open = "0"
+                        return
+                    }
                 }
             }
             if .sel_provider == "quicklinks" {

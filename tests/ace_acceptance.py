@@ -38,6 +38,10 @@ def resolve_tool_bin() -> pathlib.Path:
     )
 
 
+def default_min_frames(win_value: int) -> int:
+    return win_value if os.name == "nt" else min(win_value, 4)
+
+
 def run_ace_launcher(
     *,
     script: str = "",
@@ -57,7 +61,7 @@ def run_ace_launcher(
         env["AUTO_UI_ACE_BIN"] = str(tool)
         env["AUTO_UI_EVIDENCE_PATH"] = str(ev_path)
         env["AUTO_UI_HOLD_MS"] = str(hold_ms)
-        env["AUTO_UI_MIN_FRAMES"] = str(min_frames)
+        env["AUTO_UI_MIN_FRAMES"] = str(default_min_frames(min_frames))
         env["AUTO_UI_TICK_INTERVAL_MS"] = str(tick_ms)
         env["AUTO_UI_INSTANCES"] = str(instances)
         if script:
@@ -204,6 +208,82 @@ class LauncherAceAcceptanceTests(unittest.TestCase):
             expect_ok=False,
         )
         self.assertNotEqual(res_vm.returncode, 0)
+
+    def test_05_hosted_malformed_duplicate_and_recovery(self) -> None:
+        """Bad/dup/CR snapshots error and block launch; valid recovers.
+        Note: literal empty "" hosted catalog is tested via the real surface_client
+        stdin pipe in tests/verify_spark_launcher.py (AUTO_UI_SCRIPT strips empty args).
+        """
+        for label, bad_payload in (
+            ("cols", "only-two\tcols"),
+            ("dup", "app-a\t笔记\tnotebook\tnotes\napp-a\t笔记\tnotebook\tnotes"),
+            ("empty_id", "\t笔记\tnotebook\tnotes"),
+            ("cr", "app-a\t笔记\r\tnotebook\tnotes"),
+        ):
+            with self.subTest(case=label):
+                _, ev_bad = run_ace_launcher(
+                    script=f"4:send:0:HostSnapshot:{bad_payload},8:send:0:Pick",
+                    hold_ms=10000,
+                    min_frames=4,
+                    tick_ms=80,
+                )
+                st_bad = inst_states(ev_bad)
+                self.assertEqual(st_bad["load_state"], "error", st_bad)
+                self.assertEqual(st_bad["nres"], 0, st_bad)
+                self.assertEqual(st_bad["launch_seq"], 0, st_bad)
+                self.assertEqual(st_bad["__desktop_cmd"], "", st_bad)
+
+        # Valid snapshot after malformed recovers cleanly.
+        _, ev_rec = run_ace_launcher(
+            script=(
+                "4:send:0:HostSnapshot:broken\tline,"
+                "8:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes\nnotes-b\t笔记\tnotebook\tnotes,"
+                "12:send:0:SetQ:笔记,15:send:0:MoveDown,18:send:0:Pick"
+            ),
+            hold_ms=12000,
+            min_frames=4,
+            tick_ms=90,
+        )
+        st_rec = inst_states(ev_rec)
+        self.assertEqual(st_rec["load_state"], "ready", st_rec)
+        self.assertEqual(st_rec["launch_seq"], 1, st_rec)
+        self.assertEqual(st_rec["__desktop_cmd"], "launch\tnotes-b", st_rec)
+
+    def test_06_live_reorder_uninstall_blocks_stale_launch(self) -> None:
+        """Same-title apps keep identity on reorder; uninstalling selected blocks Pick."""
+        # Reorder keeps notes-b selected.
+        _, ev_reord = run_ace_launcher(
+            script=(
+                "4:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes\nnotes-b\t笔记\tnotebook\tnotes,"
+                "8:send:0:SetQ:笔记,11:send:0:MoveDown,"
+                "14:send:0:HostSnapshot:notes-b\t笔记\tnotebook\tnotes\nnotes-a\t笔记\tnotebook\tnotes,"
+                "18:send:0:Pick"
+            ),
+            hold_ms=12000,
+            min_frames=4,
+            tick_ms=90,
+        )
+        st_reord = inst_states(ev_reord)
+        self.assertEqual(st_reord["launch_seq"], 1, st_reord)
+        self.assertEqual(st_reord["__desktop_cmd"], "launch\tnotes-b", st_reord)
+
+        # Uninstalling selected notes-b sets stale_selection and blocks Pick.
+        _, ev_rm = run_ace_launcher(
+            script=(
+                "4:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes\nnotes-b\t笔记\tnotebook\tnotes,"
+                "8:send:0:SetQ:笔记,11:send:0:MoveDown,"
+                "14:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes,"
+                "18:send:0:Pick"
+            ),
+            hold_ms=12000,
+            min_frames=4,
+            tick_ms=90,
+        )
+        st_rm = inst_states(ev_rm)
+        self.assertEqual(st_rm["stale_selection"], "1", st_rm)
+        self.assertEqual(st_rm["launch_seq"], 0, st_rm)
+        self.assertEqual(st_rm["__desktop_cmd"], "", st_rm)
+        self.assertEqual(st_rm["load_error"], "selected item removed", st_rm)
 
 
 if __name__ == "__main__":
