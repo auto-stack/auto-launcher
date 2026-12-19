@@ -1,12 +1,12 @@
 ---
 plan_id: LAUNCHER-004
-status: drafting
+status: executing
 feature_name: "M3.5 S5b · Spark 应用搜索、启动与重复激活（C06）"
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 0
+current_step: 4
 total_steps: 7
 supersedes_spec_components: []
 new_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
@@ -87,17 +87,37 @@ python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mod
 
 ## 8. 执行步骤
 
-- [ ] T-01 · work · 核 §4 版本、实际宿主通道、应用可用性及独立安装样本，建立 V-01 基线。AC-01。
-- [ ] T-02 · work · 接 T-01，补拟定验证入口及 `HostSnapshot` 选择反控，完成 V-01。AC-01。
-- [ ] T-03 · work · 接 T-02，追 `Launch` 到宿主的启动与聚焦，按归属修复，验 V-02。AC-02。
-- [ ] T-04 · work · 接 T-03，验坏件、换代、历史、失联与恢复，执行 V-03、04。AC-03、04。
+- [x] T-01 · work · 核 §4 版本、实际宿主通道、应用可用性及独立安装样本，建立 V-01 基线。AC-01。
+- [x] T-02 · work · 接 T-01，补拟定验证入口及 `HostSnapshot` 选择反控，完成 V-01。AC-01。
+- [x] T-03 · work · 接 T-02，追 `Launch` 到宿主的启动与聚焦，按归属修复，验 V-02。AC-02。
+- [x] T-04 · work · 接 T-03，验坏件、换代、历史、失联与恢复，执行 V-03、04。AC-03、04。
 - [ ] T-05 · work · 汇总四格、真实宿主、错误边界及 W3 重建说明，复核 V-01～04。AC-01～04。
 - [ ] T-06 · review · 冻结提交独立复审，缺口退回对应工作项。AC-05。
 - [ ] T-07 · merge · 复验、沉淀 SD-01、回填路线、归档并清理本案。AC-06。
 
 ## 9. 复审记录
 
-2026-12-20 · stage: new · LAUNCHER-004 r1 · outcome: pass（草案核对）· next: 等待用户另行授权实施。0/7，所有 V 项未执行。后续逐项记录命令、身份、首败、回放和耗时。
+- 2026-12-20 · stage: new · LAUNCHER-004 r1 · outcome: pass（草案核对）· next: 等待用户另行授权实施。0/7，所有 V 项未执行。
+- 2026-12-20 · stage: work · LAUNCHER-004 r1 · outcome: executing (4/7；T-05～T-07 待解锁桌面及跨仓修复后完成) · repo: `/home/zpm/autostack/auto-launcher` `main` · base: `da5c76914f051e9b6d72ff3f27367fea19dfa46a` · commit: `b8428cb1d7f67c37304ae711fbec4e7d656d7fe3` · scope: `/home/zpm/autostack/plan-artifacts/plan-004/auto-launcher`（保留登记，未推送、未改 `auto-os` gitlink）。
+  - **锁定工具与镜像**：`auto-lang 6fa63e219dfdfcbc88a9a9011cb82c95f01eddeb`、`auto-ui c2234fef024b16a32e615615f80cc63ced8b63bc`、`auto-web 10db13179af1f1cf35ba9f5ca7d05bd9e37082f0`、`auto-man 664b9adc64e0fd4661a1d76222cf9c3a53658d07`、`auto-down 48cd962fbd4ada8bdc9411ceaf1e5cdd125aace9`、`auto-notes 9103cbdee56454a21dc740c29e9df35506b12ae9`、`auto-todo 6333ada05566ac695027a28d76051090da1025e6`。UI 锁 `af65e4d8f71a549c0afe112db88eb345ac0b3ea06702ff13a69a6b58ccec5f14`，Man 锁 `4bc373caa1cb443e25037e56f5954d307a4cfa6b227c32ccd8e0656747d36d16`。工具 SHA-256（均 ELF64 AArch64）：`auto-ui-tool` `6d54b3283a1795815ce642a0892f26bc55818a235aaecd908a669aeb5bfc2aec`、`emit-aunix-a2r-app` `0995759d56d60dbb48586ed70c754818baf7ac60a8d1377e8c25bfe58d719814`、`auto` `93cf7dd952a2c3075e5898c7f7c7fbd631091a2912633597f800903d2098a12c`（离线锁定构建 2m23s；直接对 `auto-lang` master 构建因 `rustix 1.1.6` 拒 `--locked`，与 NOTES-009 同源）。
+  - **真目标样本（`autonix-notes` spark-arm64-dev，1.1 GB debug ELF）**：`source_sha256=9e7d9a398d1e9b28718814f80997f6d88e533dc20badb6c34b9674b041030d63`，`elf_sha256=d1f510196158f7b7ba3d040f8b87b3d49753da4426e8bda221a2134ae217b4fb`，`manifest_sha256=ca2826eea871b69386310993a3fb94f02b62b0cdd7987345e609760548702c50`。
+  - **T-01 架构核查与跨仓发现**：
+    1. AV 通道（`surface_client.rs` / `desktop_surface_io.rs`）支持 `AUTO_UI_IN_DESKTOP=1` + `AUTO_OS_SURFACE=028-launcher`（stdin JSON 字符串完整快照、stdout `autoos.launch\t<id>`），但**无宿主到 Launcher 的启动成功/失败反馈通道**。
+    2. `emit-aunix-a2r-app --emitter auto` 报 `a2r.emit: button '' references missing ACE handler PickCat` 且未回落 `rust-ui`；`--emitter rust-ui` 生成的 `autonix-launcher` 在离线编译阶段命中 2 处既有 `rust-ui` 代码生成错误（`used[best] = 1` E0308 `Value` vs integer；`PickCat(c)` E0308 `__at_str(&String)`）以及 A2R 二进制未接入 `surface_client`。
+    3. `launcher.recent_apps.0..4` 在 AV 中被 `ace_source_prep.rs` 改写为内存字段 `.__st_<key>`，在 A2R 中走 `auto_host_runtime::storage`（`AUTO_VM_STORAGE_FILE` 或临时目录），两者均未默认接 `$XDG_STATE_HOME/autoos/launcher/`。
+  - **本仓修复（`b8428cb`）**：`src/front/app.at` 收紧 `HostSnapshot`（区分托管空目录与错误快照、拒收缺列/控制字符 `\r`/空 ID 或标题/重复 ID、坏快照清列表报错且可由下一个合法快照恢复、在线刷新按 `(provider_id, result_id)` 保留身份、选中项卸载置 `stale_selection="1"` 拒发旧命令）、`ApplyFilter` 空态清空 `sel_provider`/`sel_target`/`actions_open`、`ClickGrid` 对齐 `apps_admit`/`ql_admit`、`Launch` 增加宿主目录成员/控制字符/错误态/过期态校验。`tests/ace_acceptance.py` 保留 Windows `min_frames`（`os.name == "nt"`），Linux 取事件驱动 `min_frames<=4` 并新增 `test_05`、`test_06`。
+  - **已执行验证**：
+    - 首败：`ace_acceptance.py` 基线 5/5 均因硬编码 `min_frames=25/40` 超出 Spark 帧数（`6..8`/`29`）超时（均 `script_settled=true`）；`test_05` 两次因 `AUTO_UI_SCRIPT` 裁剪空尾部参数报 `entry expects 1 args, driver passed 0`，字面空串 `""` 已移至 `verify_spark_launcher.py` 真实 `surface_client` 管道验证。
+    - `AUTO_UI_ACE_BIN="$TOOL" python3 -B -m unittest discover -s tests -p 'ace_acceptance.py' -v`：**7/7 PASS**（76.212s）。
+    - `python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$P/catalog" --mode all`（`task-228`，5m34s；`V-01`～`V-04` 全部通过，随后在 `run_x11_mode("av-independent")` 被锁屏门禁中止，因此未写出汇总 `verify-all.json`）：
+      - **V-01（5/5 PASS）**：`empty`（字面 `""` 清空 mock，`load_state=empty`、`nres=0`、无启动指令）、`chinese_same_title`（同名中文双应用精确命中 `autoos.launch\tnotes-b`）、`live_reorder`（在线换序保选中 `notes-b`）、`live_uninstall`（卸载选中项置 `stale_selection=1`、零旧命令）、`malformed_then_valid`（坏快照拒绝后合法恢复）。
+      - **V-02（PASS）**：真实 `autonix-notes` ARM64 X11 目标冷启 → 空闲 2.5s 不重发（`launches_idle==1`）→ 二次有意激活聚焦原窗且无新增进程 → 干净退出（窗口消失）→ 再次激活冷启新 PID。留证 `verify-v02/launcher-ev.json`（`errors: []`、`frames: 108`、`launch_seq: 3`、`__desktop_cmd: "launch\tnotes"`）、`notes-inst1.log`、`notes-inst2.log`。首败记录：r2/r3 为 1.1 GB ELF 校验 20s 超时、r4 为 tick 260 重叠启动窗口、r5 为 `terminate_tree` 先杀父进程导致子窗退出滞后，均已修复。
+      - **V-03（PASS）**：篡改 `.desktop`、`package-manifest.json`、ELF 字节均被 `emit-aunix-a2r-app verify` 拒绝，恢复原件复验通过（x64 B05 `linux_pkg.rs` 原门禁未动，交 OS-102）。
+      - **V-04（PASS）**：宿主断开与重连均退出 0、无残留进程（`verify-v04/ev.json` `errors: []`、`frames: 4`、`launch_seq: 1`）；实测 AV 未写入 `$XDG_STATE_HOME/autoos/launcher/`（`False`）。
+  - **阻断与待验**：
+    - `av-independent`、`av-rq`：**pending** — Spark X11 会话 `9776`（`seat0 tty2`）已自动锁屏（`IdleHint=yes`、`LockedHint=yes`），`spark_weston.check_login` 拒绝继续输入；解锁后直接补跑 `verify_spark_launcher.py --mode av-independent`、`--mode av-rq` 及 `T-05`～`T-07`。
+    - `a2r-independent`、`a2r-rq`：**blocked（交 `auto-ui` / `UI-278` / `OS-102`）** — `emit-aunix-a2r-app` `--emitter auto` 未回落且 `--emitter rust-ui` 报 2 处既有 E0308 + 缺 `surface_client` 接入。
+    - AV 缺少宿主启动结果反馈通道、AV/A2R 缺 `$XDG_STATE_HOME/autoos/launcher/` 默认存储绑定、真实 x64 安装消费：分别交 `auto-ui` / `auto-os` / `OS-102`。
 
 ## 10. 待澄清事项
 
