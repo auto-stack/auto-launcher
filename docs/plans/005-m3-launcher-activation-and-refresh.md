@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-launcher/launcher]
-current_step: 4
+current_step: 3
 total_steps: 6
 ---
 
@@ -132,4 +132,3 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 1. **回执下行**。宿主处理完 `autoos.launch\t<id>` 后，经 Launcher 的 stdin 写入一行 `autoos.launch.result\t<id>\t<status>\t<detail>`，`status` 取 `ok`（新进程已起）、`focus`（已有窗口已置前）、`fail`（含具名原因）。`surface_client` 把它转成 `LaunchResult("<id>|<status>|<detail>")`。需要：Launcher surface 保留下行 writer（当前发送首帧后丢弃）、`auto_ui_tool` stdin 读者增加该文法（现只认 `"` 开头快照与退出词）、宿主在 `launch_or_activate` 成败处写回。
 2. **历史存储**。AV 轨 `storage.*` 缺省落到用户状态目录（如 `$XDG_STATE_HOME/autoos/<app_id>/storage.json`），或与 A2R 一致由桌面宿主按应用设置 `AUTO_VM_STORAGE_FILE`。本仓前端无法自行写该目录。
 3. **安装清单与跨应用合同**。Launcher 只消费 `id\ttitle\ticon\tcategory` 快照；安装态目录的生成、卸载通知，以及 Launcher → Explorer 指定目录 → 终端的参数合同由 OS-106、EXPLORER-009、TERM-031 交出后再联调。
-
