@@ -28,7 +28,8 @@ widget App {
         OpenActions, RunAction, MoveActionUp, MoveActionDown,
         SetAppsOk(str), SetQlOk(str), SetImeComposing(str), RestoreProviders,
         RunActionKind(str), ReceiveProvider(str), ClickRow(str), ClickGrid(str),
-        DispatchProviders, RecomputeAdmit, SetAppsVer(str), SetAppsPerm(str), SetQlVer(str), SetQlPerm(str)
+        DispatchProviders, RecomputeAdmit, SetAppsVer(str), SetAppsPerm(str), SetQlVer(str), SetQlPerm(str),
+        LaunchResult(str), CommitRecent
     }
 
     model {
@@ -65,6 +66,15 @@ widget App {
         var load_state str = "ready"   // ready | loading | error | empty
         var load_error str = ""
         var stale_selection str = "0"  // "1"=selected item removed on live refresh; require re-select
+        // LAUNCHER-005：托管模式历史由宿主回执驱动。Launch 只登记 pending，
+        // LaunchResult(ok|focus) 才提交，fail 丢弃；过期/重复回执忽略。
+        // 回执文法 `id|status|detail`（status: ok|focus|fail）。
+        var pending_id str = ""
+        var pending_key str = ""
+        var last_status str = ""    // 最近一次回执 status；无回执保持 ""
+        var launch_error str = ""    // 最近一次 fail 的 detail
+        var recent_n int = 0         // recent 条数（标量镜像，供验收观测）
+        var recent_head str = ""     // recent[0]（标量镜像）
         // 动作菜单（T-03）：Ctrl+Enter 打开；Esc 先关菜单
         var actions_open str = "0"
         var action_sel int = 0
@@ -566,6 +576,10 @@ widget App {
             if r3 != "" { .recent.push(r3) }
             var r4 = storage.get("launcher.recent_apps.4")
             if r4 != "" { .recent.push(r4) }
+            .recent_n = .recent.len()
+            if .recent.len() > 0 {
+                .recent_head = .recent[0]
+            }
             .RecomputeAdmit()
             .ApplyFilter()
         }
@@ -670,6 +684,35 @@ widget App {
             .apps_colors = new_colors
             .apps_lns = new_lns
             .apps_lts = new_lts
+            // LAUNCHER-005：目录刷新即修剪已卸载的 apps 最近项（ql: 项不属应用目录，保留）。
+            var kept_recent = []
+            var rki int = 0
+            while rki < .recent.len() {
+                var rk str = .recent[rki]
+                if rk.slice(0, 3) == "ql:" {
+                    kept_recent.push(rk)
+                } else {
+                    var rk_in int = 0
+                    var rai int = 0
+                    while rai < .apps_names.len() {
+                        if .apps_names[rai] == rk {
+                            rk_in = 1
+                        }
+                        rai = rai + 1
+                    }
+                    if rk_in == 1 {
+                        kept_recent.push(rk)
+                    }
+                }
+                rki = rki + 1
+            }
+            .recent = kept_recent
+            .recent_n = .recent.len()
+            if .recent.len() > 0 {
+                .recent_head = .recent[0]
+            } else {
+                .recent_head = ""
+            }
             if prev_visible == "1" {
                 // Live refresh while open: keep valid identity, refuse stale removed target.
                 .load_state = "ready"
@@ -1744,17 +1787,21 @@ widget App {
                 }
                 oi = oi + 1
             }
-            .recent = nr
-            if nr.len() > 0 { storage.set("launcher.recent_apps.0", nr[0]) } else { storage.set("launcher.recent_apps.0", "") }
-            if nr.len() > 1 { storage.set("launcher.recent_apps.1", nr[1]) } else { storage.set("launcher.recent_apps.1", "") }
-            if nr.len() > 2 { storage.set("launcher.recent_apps.2", nr[2]) } else { storage.set("launcher.recent_apps.2", "") }
-            if nr.len() > 3 { storage.set("launcher.recent_apps.3", nr[3]) } else { storage.set("launcher.recent_apps.3", "") }
-            if nr.len() > 4 { storage.set("launcher.recent_apps.4", nr[4]) } else { storage.set("launcher.recent_apps.4", "") }
+            // LAUNCHER-005：历史提交抽成 CommitRecent；托管 apps 启动等宿主回执。
             if is_ql == 1 {
                 .__desktop_cmd = "open\t" + target
             } else {
                 .__desktop_cmd = "launch\t" + name
                 .launch_seq = .launch_seq + 1
+            }
+            if .hosted == "1" && is_ql == 0 {
+                .pending_id = name
+                .pending_key = rec_key
+            } else {
+                .pending_id = ""
+                .pending_key = ""
+                .recent = nr
+                .CommitRecent()
             }
             .visible = "0"
             .actions_open = "0"
@@ -1766,6 +1813,85 @@ widget App {
             .query_id = .query_id + 1
             .active_query_id = .query_id
             .ApplyFilter()
+        }
+
+        // LAUNCHER-005：历史五槽落 storage（018/025 先例；AV 为内存字段，A2R 走
+        // AUTO_VM_STORAGE_FILE，默认 XDG 绑定属跨仓）。
+        .CommitRecent -> {
+            var cr = .recent
+            .recent_n = cr.len()
+            if cr.len() > 0 {
+                .recent_head = cr[0]
+            } else {
+                .recent_head = ""
+            }
+            if cr.len() > 0 { storage.set("launcher.recent_apps.0", cr[0]) } else { storage.set("launcher.recent_apps.0", "") }
+            if cr.len() > 1 { storage.set("launcher.recent_apps.1", cr[1]) } else { storage.set("launcher.recent_apps.1", "") }
+            if cr.len() > 2 { storage.set("launcher.recent_apps.2", cr[2]) } else { storage.set("launcher.recent_apps.2", "") }
+            if cr.len() > 3 { storage.set("launcher.recent_apps.3", cr[3]) } else { storage.set("launcher.recent_apps.3", "") }
+            if cr.len() > 4 { storage.set("launcher.recent_apps.4", cr[4]) } else { storage.set("launcher.recent_apps.4", "") }
+        }
+
+        // LAUNCHER-005：宿主启动回执 `id|status|detail`。只认当前 pending 的 id；
+        // ok/focus 提交历史，fail 丢弃且不写历史；重复或过期回执无副作用。
+        .LaunchResult(inbound) -> {
+            var rid str = ""
+            var rstatus str = ""
+            var rdetail str = ""
+            var s1 int = -1
+            var s2 int = -1
+            var si int = 0
+            while si < inbound.len() {
+                if inbound.slice(si, si + 1) == "|" {
+                    if s1 < 0 {
+                        s1 = si
+                    } else {
+                        if s2 < 0 {
+                            s2 = si
+                        }
+                    }
+                }
+                si = si + 1
+            }
+            if s1 < 0 {
+                return
+            }
+            rid = inbound.slice(0, s1)
+            if s2 < 0 {
+                rstatus = inbound.slice(s1 + 1, inbound.len())
+            } else {
+                rstatus = inbound.slice(s1 + 1, s2)
+                rdetail = inbound.slice(s2 + 1, inbound.len())
+            }
+            if .pending_id == "" || rid != .pending_id {
+                return
+            }
+            if rstatus == "ok" || rstatus == "focus" {
+                .last_status = rstatus
+                .launch_error = ""
+                var nr = []
+                nr.push(.pending_key)
+                var oi int = 0
+                while oi < .recent.len() {
+                    if nr.len() < 5 {
+                        if .recent[oi] != .pending_key {
+                            nr.push(.recent[oi])
+                        }
+                    }
+                    oi = oi + 1
+                }
+                .recent = nr
+                .CommitRecent()
+            } else {
+                if rstatus == "fail" {
+                    .last_status = "fail"
+                    .launch_error = rdetail
+                } else {
+                    return
+                }
+            }
+            .pending_id = ""
+            .pending_key = ""
         }
 
         // R-01：provider 健康位（"1"=ok / "0"=fail）；驱动失败隔离与 error 态

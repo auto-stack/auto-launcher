@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""LAUNCHER-004 (M3.5 S5b C06) Spark X11 & host-channel verification suite.
+"""LAUNCHER-005 (M3 C06) Spark X11 & host-channel verification suite.
+
+LAUNCHER-004 covered the AV channel and recorded the A2R emitter as blocked.
+LAUNCHER-005 adds receipt-driven history (`LaunchResult`), recent pruning on
+catalog refresh, and the A2R window cells via the rust-ui emitter. The suite
+reports `host_receipt_wired` on every host-facing receipt: the mock host here
+never sends a launch receipt, so receipt-dependent checks are recorded as
+blocked, never passed.
 
 Usage:
     python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mode "$MODE"
@@ -29,6 +36,10 @@ from typing import Any
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP_ENTRY = REPO_ROOT / "src" / "front" / "app.at"
+
+
+def removesuffix(text: str, suffix: str) -> str:
+    return text[: -len(suffix)] if suffix and text.endswith(suffix) else text
 
 
 def now_ns() -> int:
@@ -289,17 +300,94 @@ def terminate_tree(proc: subprocess.Popen[Any] | None, timeout: float = 5.0) -> 
     return proc.returncode
 
 
-def check_login_identity(ui_root: pathlib.Path | None) -> dict[str, Any]:
-    if ui_root and (ui_root / "scripts" / "spark_weston.py").is_file():
-        sys.path.insert(0, str(ui_root / "scripts"))
+def _proc_socket_pid(socket_path: str) -> int | None:
+    """PID of the process holding a listening unix socket at `socket_path`."""
+    try:
+        table = pathlib.Path("/proc/net/unix").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    inode = None
+    for line in table.splitlines()[1:]:
+        cols = line.split()
+        if len(cols) >= 8 and cols[-1] == socket_path:
+            inode = cols[6]
+            break
+    if inode is None:
+        return None
+    target = f"socket:[{inode}]"
+    for entry in pathlib.Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
         try:
-            import spark_weston
+            for fd in (entry / "fd").iterdir():
+                try:
+                    if os.readlink(fd) == target:
+                        return int(entry.name)
+                except OSError:
+                    continue
+        except OSError:
+            continue
+    return None
 
-            ident = spark_weston.check_login(os.environ, None)
-            return {"ok": True, "identity": list(ident)}
-        except Exception as exc:
-            return {"ok": False, "error": str(exc)}
-    return {"ok": bool(os.environ.get("DISPLAY")), "display": os.environ.get("DISPLAY")}
+
+def _proc_scope(pid: int) -> str | None:
+    try:
+        cgroup = pathlib.Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    last = cgroup.strip().splitlines()[-1]
+    return last.rsplit("/", 1)[-1] or None
+
+
+def check_login_identity(ui_root: pathlib.Path | None) -> dict[str, Any]:
+    """Require an active, unlocked local X11 login owned by this user.
+
+    Same checks as auto-ui ``spark_weston.check_login`` (session properties, Xorg
+    inside the login session scope, matching DISPLAY), re-implemented here so the
+    gate does not depend on another repository's checkout. A running Xorg whose
+    on-disk binary was replaced (``/proc/<pid>/exe`` ends in `` (deleted)``) is
+    still the same process and is accepted.
+    """
+    def run(args: list[str]) -> str:
+        return subprocess.run(args, capture_output=True, text=True, timeout=5).stdout
+
+    session = run(["loginctl", "show-user", str(os.getuid()), "-p", "Display", "--value"]).strip()
+    if not session:
+        return {"ok": False, "error": "no local login session"}
+    props = run(
+        ["loginctl", "show-session", session, "-p", "Active", "-p", "User", "-p", "Type", "-p", "Remote", "-p", "LockedHint", "-p", "Display", "-p", "Scope"]
+    )
+    lines = props.splitlines()
+    required = {f"User={os.getuid()}", "Active=yes", "LockedHint=no", "Type=x11", "Remote=no"}
+    missing = sorted(required.difference(lines))
+    if missing:
+        return {"ok": False, "error": f"requires an active, unlocked local X11 session; missing {missing}"}
+    fields = dict(line.split("=", 1) for line in lines if "=" in line)
+    display = os.environ.get("DISPLAY", "")
+    number = display.rsplit(":", 1)[-1].split(".", 1)[0] if display else ""
+    if fields.get("Display") and fields["Display"].rsplit(":", 1)[-1] != number:
+        return {"ok": False, "error": f"login DISPLAY {fields['Display']} != {display}"}
+    xorg_pid = _proc_socket_pid(f"/tmp/.X11-unix/X{number}")
+    if xorg_pid is None:
+        return {"ok": False, "error": f"no X server on /tmp/.X11-unix/X{number}"}
+    try:
+        exe = os.readlink(f"/proc/{xorg_pid}/exe")
+        owner = pathlib.Path(f"/proc/{xorg_pid}").stat().st_uid
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}
+    exe = removesuffix(exe, " (deleted)")
+    if pathlib.Path(exe).name != "Xorg" or owner != os.getuid():
+        return {"ok": False, "error": f"X server {exe} uid {owner} is not this user's Xorg"}
+    if _proc_scope(xorg_pid) != fields.get("Scope"):
+        return {"ok": False, "error": "Xorg outside the login session"}
+    return {
+        "ok": True,
+        "session": session,
+        "display": display,
+        "xorg_pid": xorg_pid,
+        "xorg_exe": exe,
+        "xorg_binary_replaced": bool(os.readlink(f"/proc/{xorg_pid}/exe").endswith(" (deleted)")),
+    }
 
 
 def send_surface_snapshot(proc: subprocess.Popen[str], body: str) -> None:
@@ -428,8 +516,14 @@ def test_v01_host_channel(root: pathlib.Path, tool: pathlib.Path) -> dict[str, A
                     "sel_provider",
                     "launch_seq",
                     "__desktop_cmd",
+                    "pending_id",
+                    "last_status",
+                    "recent_n",
+                    "recent_head",
                 )
             },
+            # Mock host has no launch-receipt path: history must stay uncommitted.
+            "host_receipt_wired": False,
             "stderr_tail": stderr.splitlines()[-5:],
         }
 
@@ -453,6 +547,9 @@ def test_v01_host_channel(root: pathlib.Path, tool: pathlib.Path) -> dict[str, A
     assert pick_res["rc"] == 0, pick_res
     assert pick_res["launches"] == ["autoos.launch\tnotes-b"], pick_res
     assert pick_res["state"]["launch_seq"] == 1, pick_res
+    # LAUNCHER-005: intent sent, history staged only (no host receipt on this channel).
+    assert pick_res["state"]["pending_id"] == "notes-b", pick_res
+    assert pick_res["state"]["recent_n"] == 0, pick_res
     results["chinese_same_title"] = pick_res
 
     # Case 3: live reorder keeps notes-b selected
@@ -648,12 +745,61 @@ def test_v02_real_target_activation(
         state = dict((s0.get("package_states") or [[]])[0])
         assert l_rc == 0, f"launcher exited {l_rc}"
         assert state.get("launch_seq") == 3, state
+        # The mock host answered none of the three intents, so nothing is committed.
+        assert state.get("recent_n") == 0, state
+        assert state.get("last_status") == "", state
+
+        # LAUNCHER-005: restart with the same user roots (HOME/XDG) and read back.
+        # Only a host receipt could have committed history, so readback must be empty.
+        r_ev2 = rdir / "launcher-readback-ev.json"
+        r_env = l_env.copy()
+        r_env["AUTO_UI_EVIDENCE_PATH"] = str(r_ev2)
+        r_env["AUTO_UI_HOLD_MS"] = "4000"
+        r_env["AUTO_UI_SCRIPT"] = ""
+        rb_proc = subprocess.Popen(
+            [str(tool), "--internal-vm-exec-ace", str(APP_ENTRY)],
+            cwd=str(REPO_ROOT),
+            env=r_env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        try:
+            send_surface_snapshot(rb_proc, "notes\t笔记\tnotebook\tnotes")
+            rb_rc = rb_proc.wait(timeout=30)
+        finally:
+            terminate_tree(rb_proc)
+        rb_ev = json.loads(r_ev2.read_text(encoding="utf-8")) if r_ev2.is_file() else {}
+        rb_state = dict(((rb_ev.get("sessions") or [{}])[0].get("package_states") or [[]])[0])
+        readback_n = rb_state.get("recent_n")
+        assert rb_rc == 0, f"readback launcher exited {rb_rc}"
+        assert readback_n == 0, rb_state
         return {
             "events": events,
             "launcher_rc": l_rc,
             "launch_seq": state.get("launch_seq"),
+            "pending_id_after": state.get("pending_id"),
+            "last_status_after": state.get("last_status"),
+            "recent_n_after": state.get("recent_n"),
             "launches": [l for l in lines if l.startswith("autoos.launch\t")],
             "notes_rc2": rc2,
+            "readback": {
+                "same_user_roots": True,
+                "recent_n": readback_n,
+                "launcher_rc": rb_rc,
+            },
+            # No host process answers autoos.launch on this lane: the launcher-side
+            # consumer is verified by tests/ace_acceptance.py (test_07..test_12).
+            "host_receipt_wired": False,
+            "history_status": "blocked",
+            "history_note": (
+                "history is committed only by a host LaunchResult receipt; the desktop host "
+                "sends no receipt yet (auto-ui desktop_surface_io.rs is one-way), so restart "
+                "readback is empty by design until the cross-repo receipt lands"
+            ),
             "elapsed_ms": round((now_ns() - t0) / 1e6, 1),
         }
     finally:
@@ -858,6 +1004,12 @@ def run_x11_mode(
     host_proc: subprocess.Popen[Any] | None = None
     client_proc: subprocess.Popen[Any] | None = None
     endpoint: str | None = None
+    # Unix socket paths are limited to 107 bytes: rq endpoints get a short runtime dir.
+    short_run: pathlib.Path | None = None
+    if mode.endswith("-rq"):
+        short_run = pathlib.Path(tempfile.mkdtemp(prefix="l5rq-", dir=tempfile.gettempdir()))
+        os.chmod(short_run, 0o700)
+        env["XDG_RUNTIME_DIR"] = str(short_run)
     adopted = False
     listener_gone = None
 
@@ -865,7 +1017,7 @@ def run_x11_mode(
         if mode.endswith("-rq"):
             # On Linux rqhost normalizes pipe names into $XDG_RUNTIME_DIR/autoos-rq/
             # and prints `[rqhost] serving on <endpoint>`.
-            endpoint = f"m35-004-{mode}"
+            endpoint = f"m35-005-{mode}"
             env["AUTO_RQHOST_WELLKNOWN"] = endpoint
             env["ICED_BACKEND"] = "wgpu"
             env["AUTO_VM_WINDOW"] = "1280x800"
@@ -916,10 +1068,8 @@ def run_x11_mode(
                     "status": "blocked",
                     "reason": (
                         "auto-launcher A2R spark-arm64-dev package unavailable: "
-                        "emit-aunix-a2r-app --emitter auto fails on PickCat; "
-                        "--emitter rust-ui emits 2 pre-existing rustc E0308 errors "
-                        "(used[best]=1 Value vs int; PickCat(c) __at_str(&String)), "
-                        "and generated A2R binary does not wire surface_client."
+                        "catalog needs launcher/ + launcher.release.json (emit-aunix-a2r-app "
+                        "emit --emitter rust-ui, cargo build, finalize)."
                     ),
                     "host_channel_wired": False,
                     "handoff": ["auto-ui", "UI-278", "OS-102"],
@@ -948,11 +1098,13 @@ def run_x11_mode(
             stderr=subprocess.STDOUT,
         )
 
-        # Find real X11 window owned by client tree (independent) or rqhost (rq)
+        # Find real X11 window owned by client tree (independent) or rqhost (rq).
+        # launch-dev verifies the whole package (hashing a >1 GB debug ELF) before it
+        # spawns, so allow 90 s like the package's own launch path does.
         owner_root = host_proc.pid if host_proc is not None else client_proc.pid
         owner_pid = None
         wins: list[int] = []
-        deadline = time.monotonic() + 25.0
+        deadline = time.monotonic() + 90.0
         while time.monotonic() < deadline:
             owner_pid, wins = find_x11_windows_for_tree(owner_root)
             if wins:
@@ -979,6 +1131,8 @@ def run_x11_mode(
         c_txt = c_log.read_text(encoding="utf-8", errors="replace")
         return {
             "mode": mode,
+            # A cell passes only when a real window owned by this run was seen.
+            "status": "pass" if wins else "fail",
             "login": login,
             "endpoint": endpoint,
             "owner_pid": owner_pid,
@@ -989,12 +1143,20 @@ def run_x11_mode(
             "listener_gone": listener_gone,
             "elapsed_ms": round((now_ns() - t0) / 1e6, 1),
             "client_log_tail": c_txt.splitlines()[-10:],
+            "elf_sha256": (
+                sha256_file(next((catalog / "launcher" / "bin").iterdir()))
+                if mode.startswith("a2r-") and (catalog / "launcher" / "bin").is_dir()
+                else None
+            ),
             "host_channel_wired": False,
+            "host_receipt_wired": False,
             "host_channel_note": "standalone X11 window check; real stdin/stdout pipe is tested in host-integration (V-01/V-02/V-04)",
         }
     finally:
         terminate_tree(client_proc)
         terminate_tree(host_proc)
+        if short_run is not None:
+            shutil.rmtree(short_run, ignore_errors=True)
 
 
 def main() -> int:
@@ -1024,7 +1186,7 @@ def main() -> int:
     assert maker.is_file(), f"missing emit-aunix-a2r-app: {maker}"
 
     report: dict[str, Any] = {
-        "plan": "LAUNCHER-004",
+        "plan": "LAUNCHER-005",
         "mode": args.mode,
         "tool": str(tool),
         "tool_sha256": sha256_file(tool),
@@ -1052,11 +1214,13 @@ def main() -> int:
     elif args.mode != "host-integration":
         report["results"][args.mode] = run_x11_mode(args.mode, root, tool, maker, catalog, ui_root)
 
+    report["host_receipt_wired"] = False
     out_path = root / "logs" / f"verify-{args.mode}.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0
+    failed = [k for k, v in report["results"].items() if isinstance(v, dict) and v.get("status") in ("fail", "blocked")]
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

@@ -285,6 +285,101 @@ class LauncherAceAcceptanceTests(unittest.TestCase):
         self.assertEqual(st_rm["__desktop_cmd"], "", st_rm)
         self.assertEqual(st_rm["load_error"], "selected item removed", st_rm)
 
+    # ---- LAUNCHER-005: receipt-driven history and catalog refresh ----
+    # Hosted apps launches stage history as pending; only a host receipt
+    # (`id|status|detail`, status ok|focus|fail) commits it.
+
+    def _hosted_pick(self, extra: str, hold_ms: int = 3200) -> dict:
+        """Hosted snapshot -> select notes-b -> Pick -> follow-up events in `extra`."""
+        script = (
+            "4:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes\nnotes-b\t笔记\tnotebook\tnotes,"
+            "8:send:0:SetQ:笔记,11:send:0:MoveDown,14:send:0:Pick," + extra
+        )
+        _, ev = run_ace_launcher(
+            script=script, hold_ms=hold_ms, min_frames=3, tick_ms=60
+        )
+        return inst_states(ev)
+
+    def test_07_history_waits_for_host_receipt(self) -> None:
+        """Hosted Launch sends the intent but records nothing until ok arrives."""
+        st = self._hosted_pick("")
+        self.assertEqual(st["launch_seq"], 1, st)
+        self.assertEqual(st["__desktop_cmd"], "launch\tnotes-b", st)
+        self.assertEqual(st["pending_id"], "notes-b", st)
+        self.assertEqual(st["recent_n"], 0, st)
+        self.assertEqual(st["last_status"], "", st)
+
+        # ok commits once; a duplicate receipt is a no-op.
+        st = self._hosted_pick("20:send:0:LaunchResult:notes-b|ok|pid 1,26:send:0:LaunchResult:notes-b|ok|pid 1")
+        self.assertEqual(st["recent_n"], 1, st)
+        self.assertEqual(st["recent_head"], "notes-b", st)
+        self.assertEqual(st["last_status"], "ok", st)
+        self.assertEqual(st["pending_id"], "", st)
+
+    def test_08_focus_commits_and_fail_does_not(self) -> None:
+        """focus counts as a successful activation; fail leaves history empty."""
+        st = self._hosted_pick("20:send:0:LaunchResult:notes-b|focus|window 0x1")
+        self.assertEqual(st["recent_n"], 1, st)
+        self.assertEqual(st["recent_head"], "notes-b", st)
+        self.assertEqual(st["last_status"], "focus", st)
+
+        st = self._hosted_pick("20:send:0:LaunchResult:notes-b|fail|package verify rejected")
+        self.assertEqual(st["recent_n"], 0, st)
+        self.assertEqual(st["last_status"], "fail", st)
+        self.assertEqual(st["launch_error"], "package verify rejected", st)
+        self.assertEqual(st["pending_id"], "", st)
+
+    def test_09_stale_and_unknown_receipts_ignored(self) -> None:
+        """Another id, an unknown status or a missing separator never touch history."""
+        st = self._hosted_pick(
+            "20:send:0:LaunchResult:notes-a|ok|pid 9,"
+            "26:send:0:LaunchResult:notes-b|maybe|x,"
+            "32:send:0:LaunchResult:nosep,"
+            "38:send:0:LaunchResult:notes-b|ok|pid 1",
+            hold_ms=5000,
+        )
+        # Nothing committed by the ignored receipts; the genuine one still lands.
+        self.assertEqual(st["recent_n"], 1, st)
+        self.assertEqual(st["recent_head"], "notes-b", st)
+        self.assertEqual(st["last_status"], "ok", st)
+
+    def test_10_catalog_refresh_prunes_uninstalled_recent(self) -> None:
+        """A snapshot without the recorded app drops it from recent history."""
+        st = self._hosted_pick(
+            "20:send:0:LaunchResult:notes-b|ok|pid 1,"
+            "26:send:0:Open,"
+            "32:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes",
+            hold_ms=5000,
+        )
+        self.assertEqual(st["recent_n"], 0, st)
+        self.assertEqual(st["recent_head"], "", st)
+        self.assertEqual(st["load_state"], "ready", st)
+
+    def test_11_catalog_refresh_keeps_installed_recent(self) -> None:
+        """A snapshot that still lists the app keeps the record."""
+        st = self._hosted_pick(
+            "20:send:0:LaunchResult:notes-b|ok|pid 1,"
+            "26:send:0:Open,"
+            "32:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes\nnotes-b\t笔记\tnotebook\tnotes",
+            hold_ms=5000,
+        )
+        self.assertEqual(st["recent_n"], 1, st)
+        self.assertEqual(st["recent_head"], "notes-b", st)
+
+    def test_12_independent_mode_keeps_immediate_history(self) -> None:
+        """Without a host (hosted=0) history is still written at launch time."""
+        _, ev = run_ace_launcher(
+            script="2:send:0:Open,4:send:0:SetQ:music,8:send:0:Pick",
+            hold_ms=3200,
+            min_frames=3,
+            tick_ms=60,
+        )
+        st = inst_states(ev)
+        self.assertEqual(st["hosted"], "0", st)
+        self.assertEqual(st["pending_id"], "", st)
+        self.assertEqual(st["recent_n"], 1, st)
+        self.assertNotEqual(st["recent_head"], "", st)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
