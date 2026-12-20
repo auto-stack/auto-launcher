@@ -4,8 +4,8 @@ status: executing
 feature_name: "M3 C06 · Launcher 真实启动、聚焦和卸载刷新"
 author: [Codex]
 created_at: 2026-12-20
-updated_at: 2026-12-20
-plan_revision: 1
+updated_at: 2026-12-21
+plan_revision: 2
 supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
@@ -18,7 +18,7 @@ total_steps: 6
 
 ## 0. 变更摘要
 
-**Spark 主办。** 让 Launcher 接收实际安装目录和启动反馈，补 A2R 两种窗口与用户最近应用持久化。
+**Spark 主办。** 让 Launcher 接收本机隔离包目录和启动反馈，补 A2R 两种窗口与用户最近应用持久化。
 
 ## 1. 目标
 
@@ -26,11 +26,11 @@ total_steps: 6
 
 ## 2. 架构方案
 
-实际安装清单 → 宿主快照 → `src/front/app.at` 的 HostSnapshot 与启动意图 → 桌面处理结果 → 用户历史。与 AutoUI `desktop_surface_io.rs`、AutoOS 桌面入口核同一个意图和实例。
+本机真实应用清单 → 宿主快照 → `src/front/app.at` 的 HostSnapshot 与启动意图 → 桌面处理结果 → 用户历史。与 AutoUI `desktop_surface_io.rs`、AutoOS 桌面入口核同一个意图和实例。
 
 ## 3. 技术栈
 
-AV、A2R、XDG 状态目录、独立窗与 RQ、桌面服务。Spark 使用 Linux ARM64 原生工具。涉及目标系统时，由 Windows 侧在 Aunix x86-64 上单独回验，记录两端的来源差额。
+AV、A2R、XDG 状态目录、独立窗与 RQ、桌面服务。Spark 使用 Linux ARM64 原生工具。开发包按实际架构、宿主及进程身份取证。
 
 ## 4. 需求分析与背景调查
 
@@ -38,7 +38,14 @@ AV、A2R、XDG 状态目录、独立窗与 RQ、桌面服务。Spark 使用 Linu
 
 [LAUNCHER-004](archive/004-m35-spark-launcher.md) 的 AV 窗口未接宿主结果。UI-282～285 已能链接 Launcher，仍须核真实 `surface_client`、调用结果和默认存储。OS 的 `7d20c1e886` 与产品 `326fd8b3` 不一致。
 
-**前置和交接。** [MAN-009 · B07](../../../auto-man/docs/plans/009-m3-public-av-a2r-rq.md) 交入口协议，[OS-106 · D04](../../../auto-os/docs/plans/106-m3-first-integrated-image.md) 交安装清单。先用 Notes 和已有样本，在 W3 四格与 [EXPLORER-009 · C04](../../../auto-explorer/docs/plans/009-m3-explorer-a2r-file-flows.md)、[TERM-031 · C05](../../../auto-term/docs/plans/031-m3-terminal-installed-shell.md) 阶段件就绪后联调；与 Man-007 交换卸载通知，避免互等最终归档。
+**前置和交接。** 用本机真实宿主与隔离目录中的应用样本（如 Notes）验证启动、聚焦和刷新。完整三应用串联由 OS-108 验，无需等待 B07、D04、C04、C05。
+
+**本案归档边界**　按用户 2026-12-21 的分工，Spark 在 Linux/ARM64 完成本案实现与实际验证。涉及 Aunix/ARM64 的应用验收由 Spark 的 OS-105 集中执行（KVM/QEMU），按清单和适用范围收件。Windows/x86-64 和 Aunix/x86-64 分别由 Win 端验收。四种结果按系统与架构分列。
+
+本案在 §9 或正式报告中给出提交、工具与依赖锁、可复建输入、命令、逐项预期和实测、首败与剩余项。核 [分平台交接表](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 中的接收计划和键后，可独立复审、合入及归档，无需下游运行或回签。缺少本机必验证据、真实失败未处置或未通过复审仍阻断本案。下游失败阻断对应验收和签收，具名回交修复并按同版重测。
+
+- **C06-A** → [OS-108 · D06](../../../auto-os/docs/plans/108-m3-release-candidate-freeze.md)、[OS-109 · J02](../../../auto-os/docs/plans/109-m3-installed-system-acceptance.md)。安装目录增删刷新、启动与二次聚焦、空目录与冲突 ID、迟到回执、拒绝不入历史、双用户重登和卸载失效。与 C05-A 共享联动场景并分列判据。
+- 本产品阶段件交 [OS-105 · S5b](../../../auto-os/docs/plans/105-m35-spark-apps-acceptance.md) 核 ARM64 来宾（S5b-K），由 [UI-278 · W3a](../../../auto-ui/docs/plans/278-m35-windows-ui-desktop-acceptance.md) 和 [OS-102 · W3b](../../../auto-os/docs/plans/102-m35-aunix-wayland-acceptance.md) 分别验 S5b-W 与 S5b-A 的适用项。
 
 ## 5. 详细设计
 
@@ -56,20 +63,20 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 
 执行状态见 §9；未触达项保持待验。按原配置记录主机、命令、退出码、实际分母、耗时、原始失败、重放、排除、产物摘要与回收。无样本、缺件或未触达业务保持待验。
 
-用 `python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mode <模式>` 分别验 host-integration、av-independent、av-rq、a2r-independent、a2r-rq。CATALOG 来自本次真实安装清单。Spark 的真实开发窗口结果先交 [OS-105 · S5b](../../../auto-os/docs/plans/105-m35-spark-apps-acceptance.md)。M3 安装态另按[应用启动合同](../../../auto-os/docs/specs/release/linux-app-launch.md)在 Aunix 普通账户用菜单和 `ui-desktop --launch-installed <id> --render-mode <independent 或 rq>` 核同版只读包，AV 从工程入口运行。分别记录业务状态、进程、窗口和 RQ 端点。
+用 `python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mode <模式>` 分别验 host-integration、av-independent、av-rq、a2r-independent、a2r-rq。CATALOG 来自本机隔离包根的真实应用清单。以本机 AV 工程和 A2R 开发包分别跑独立窗与 RQ，逐格记录业务结果、进程、窗口和端点，阶段件随到随交 OS-105。
 
 - **V-01**　记录宿主通道和真实清单。旧版未接通的状态不得通过，空目录和重复 ID 有不同结果。
 - **V-02**　搜索并激活两次，观察一次启动和一次聚焦；重启读回最近应用。两个用户根互不影响。
 - **V-03**　无效入口、启动拒绝和过期回执不增历史。受控卸载后刷新，旧选择失效。
-- **V-04**　走完整的 Launcher → Explorer → 指定目录终端流程，核两种窗口、目录和结果。
+- **V-04**　实测两类窗口的宿主回执、目录参数传递、关闭重开、用户历史和卸载后快照失效。记录真实接收进程及 cwd。
 
 ## 7. 验收标准
 
 - AC-01 · work · V-01 核清来源、实际入口、依赖与原失败，具备可复建输入。
 - AC-02 · work · V-02 真实启动可观察，重复激活不多开，历史能重读。
-- AC-03 · work · V-03、04 失效项安全退出，目标机跨应用链路可复现。
-- AC-04 · review · 独立复核实际生产与消费路径、差异、负控和 SD-01。未解决的必验缺口保持开放。
-- AC-05 · merge · 复核冻结版本与受影响验证集。合入后核对报告、规范影响、交接、归档及本案材料和专树清理。
+- AC-03 · work · V-03、04 迟到、失败、重复回执不污染历史或重复启动，目录刷新和重开可追踪。
+- AC-04 · review · 独立复核 Spark 实际生产与消费路径、差异、负控、SD-01 与移交的完整性。
+- AC-05 · merge · 核本机冻结版本和影响集，合入后核报告、规范、交接清单、归档、材料与专树清理。
 
 ## 8. 执行步骤
 
@@ -78,11 +85,13 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 - [x] T-01 · work · 核 §4 前置，定位当前宿主反馈缺口并核目录。 V-01，AC-01。
 - [ ] T-02 · work · 接 T-01，接入真实返回及状态写入。 V-02，AC-02。
 - [ ] T-03 · work · 接 T-02，验证重复、失效和卸载。 V-02、03，AC-02、03。
-- [ ] T-04 · work · 接 T-03 和 §4 现场条件，用实际安装入口做跨应用回验。 V-04，AC-03。
+- [ ] T-04 · work · 接 T-03，完成本机启动反馈、目录与历史复验，交联动输入。V-04，AC-03。
 - [ ] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-005.md`。AC-04。
 - [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-005.md`，更新排期引用，归档和守卫清理。AC-05。
 
 ## 9. 复审记录
+
+### 修订前记录（以下旧排期按本节末尾的修订执行）
 
 - 2026-12-20 · stage: work · PLAN-005 r1 · outcome: **blocked（部分交付，1/6）** · repo: `/home/zpm/autostack/auto-launcher` `main` · base: `24efebc495a79050df5d3e31fc402e2f406a4cc3` · commit: `3fe772f`（未推送） · scope: `/home/zpm/autostack/plan-artifacts/plan-005/auto-launcher/`（已登记 `.retention/policy.json`）。
   - **T-01 事实（AC-01）**。宿主→Launcher 仍无启动回执：下行只有首帧目录快照（`desktop_surface_io.rs` 发送后丢弃 writer），上行只转发 `launch\t`，`open\t` 意图不转发。AV 把 `storage.*` 改写为内存字段，A2R 走 `AUTO_VM_STORAGE_FILE`，全仓无 `$XDG_STATE_HOME/autoos/launcher` 绑定。ACE 前端 handler 内 `env.get`/`fs.*` 无法发射（探针报 `cannot emit a checked widget transition`），XDG 历史不能在本仓前端落地。真实安装清单未交（OS-106 `drafting`）；目录源仍是 `pac.at` 注册表，无 installed 合并。`ui-desktop` 无 aarch64 构建，`--launch-installed` 本机不可执行。EXPLORER-009、TERM-031 均 `drafting`，无指定目录/终端合同。
@@ -97,6 +106,14 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
   - **未达成**。V-02「重启读回最近应用」：`host_receipt_wired=false`、`history_status=blocked`，读回 0 条——Launcher 侧消费已验，但真实宿主不发回执、AV 无 XDG 存储。V-04 跨应用链路未执行。T-02～T-04、T-05、T-06 保持未勾选。
   - **解除条件**。① auto-ui/auto-os 采纳 §10 的回执下行并接宿主写回；② AV 存储默认落用户状态目录；③ OS-106 交安装清单，Explorer/Term 交目录与终端合同；④ 上述落地后重跑 `host-integration` 与 `a2r-*`，再进 T-05。
 2026-12-20 · stage: new · r1 · outcome: pass · 仅完成规划。next: work，待执行授权。§1～8 以获准时本文件的 Git 版本为准。未开工，V-01～04 未执行。
+
+### 2026-12-21 · stage: new · PLAN-005 · revision: 2 · outcome: pass（仅分工修订） · next: work（T-02）
+
+用户确认两台主机、四种系统与架构组合。原计划 r1 文本 SHA-256 为 `3c801eba54fb63eebad888605a33384c38de7ee80b14c483124d02d71fc14349`。本次仅修订计划，未新增验证通过项。此前排期和等待条件保留作历史，当前按 §§4、6～8 及 [分平台交接表](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 执行。
+
+保留 T-01。真实宿主反馈未接线（host_receipt_wired=false）仍挡 T-02～04，核现有专树改动与 AV 的 XDG 历史、二次激活和目录刷新，单独的消费脚本不能代证。
+
+采用版本、工具或场景变化时，原证据仅供对照，补验受影响项。本次修订不扩大执行、发布或环境操作授权。
 
 ## 10. 待澄清事项与接口决策提案
 
