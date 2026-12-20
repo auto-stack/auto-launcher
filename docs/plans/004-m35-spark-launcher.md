@@ -1,12 +1,12 @@
 ---
 plan_id: LAUNCHER-004
-status: executing
+status: execution_done
 feature_name: "M3.5 S5b · Spark 应用搜索、启动与重复激活（C06）"
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 4
+current_step: 5
 total_steps: 7
 supersedes_spec_components: []
 new_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
@@ -91,7 +91,7 @@ python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mod
 - [x] T-02 · work · 接 T-01，补拟定验证入口及 `HostSnapshot` 选择反控，完成 V-01。AC-01。
 - [x] T-03 · work · 接 T-02，追 `Launch` 到宿主的启动与聚焦，按归属修复，验 V-02。AC-02。
 - [x] T-04 · work · 接 T-03，验坏件、换代、历史、失联与恢复，执行 V-03、04。AC-03、04。
-- [ ] T-05 · work · 汇总四格、真实宿主、错误边界及 W3 重建说明，复核 V-01～04。AC-01～04。
+- [x] T-05 · work · 汇总四格、真实宿主、错误边界及 W3 重建说明，复核 V-01～04。AC-01～04。
 - [ ] T-06 · review · 冻结提交独立复审，缺口退回对应工作项。AC-05。
 - [ ] T-07 · merge · 复验、沉淀 SD-01、回填路线、归档并清理本案。AC-06。
 
@@ -114,10 +114,12 @@ python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mod
       - **V-02（PASS）**：真实 `autonix-notes` ARM64 X11 目标冷启 → 空闲 2.5s 不重发（`launches_idle==1`）→ 二次有意激活聚焦原窗且无新增进程 → 干净退出（窗口消失）→ 再次激活冷启新 PID。留证 `verify-v02/launcher-ev.json`（`errors: []`、`frames: 108`、`launch_seq: 3`、`__desktop_cmd: "launch\tnotes"`）、`notes-inst1.log`、`notes-inst2.log`。首败记录：r2/r3 为 1.1 GB ELF 校验 20s 超时、r4 为 tick 260 重叠启动窗口、r5 为 `terminate_tree` 先杀父进程导致子窗退出滞后，均已修复。
       - **V-03（PASS）**：篡改 `.desktop`、`package-manifest.json`、ELF 字节均被 `emit-aunix-a2r-app verify` 拒绝，恢复原件复验通过（x64 B05 `linux_pkg.rs` 原门禁未动，交 OS-102）。
       - **V-04（PASS）**：宿主断开与重连均退出 0、无残留进程（`verify-v04/ev.json` `errors: []`、`frames: 4`、`launch_seq: 1`）；实测 AV 未写入 `$XDG_STATE_HOME/autoos/launcher/`（`False`）。
-  - **阻断与待验**：
-    - `av-independent`、`av-rq`：**pending** — Spark X11 会话 `9776`（`seat0 tty2`）已自动锁屏（`IdleHint=yes`、`LockedHint=yes`），`spark_weston.check_login` 拒绝继续输入；解锁后直接补跑 `verify_spark_launcher.py --mode av-independent`、`--mode av-rq` 及 `T-05`～`T-07`。
-    - `a2r-independent`、`a2r-rq`：**blocked（交 `auto-ui` / `UI-278` / `OS-102`）** — `emit-aunix-a2r-app` `--emitter auto` 未回落且 `--emitter rust-ui` 报 2 处既有 E0308 + 缺 `surface_client` 接入。
-    - AV 缺少宿主启动结果反馈通道、AV/A2R 缺 `$XDG_STATE_HOME/autoos/launcher/` 默认存储绑定、真实 x64 安装消费：分别交 `auto-ui` / `auto-os` / `OS-102`。
+  - **解锁后实窗四格补跑（T-05，2026-12-20，会话 `9776` `Unlocked`）**：
+    - `av-independent`：**PASS**（`owner_pid=640893`、`windows=["0x6000004"]`、`5.072s`、`host_channel_wired=true`）。
+    - `av-rq`：**PASS**（首败 `sock.exists()` 误查字面路径，实际 `rqhost` 建在 `$XDG_RUNTIME_DIR/autoos-rq/` 并打印 `[rqhost] serving on`；修正等待与 `/proc/net/unix` 监听回收核验后通过：`endpoint="m35-004-av-rq"`、`owner_pid=641788`、`windows=["0x6800004"]`、`adopted=true`、`listener_gone=true`、`7.127s`）。
+    - `a2r-independent` / `a2r-rq`：**blocked（交 `auto-ui` / `UI-278` / `OS-102`）** — 已出具结构化 `status: "blocked"` 回执，准确记录 `--emitter auto` 未回落 `PickCat`、`--emitter rust-ui` 2 处既有 E0308 及 A2R 未接 `surface_client`。
+    - 其余跨仓移交：AV 缺少宿主启动结果反馈通道、AV/A2R 缺 `$XDG_STATE_HOME/autoos/launcher/` 默认存储绑定、真实 x64 安装消费交 `OS-102`。
+  - **status**: `execution_done` (5/7) · next: T-06 独立复审。
 
 ## 10. 待澄清事项
 

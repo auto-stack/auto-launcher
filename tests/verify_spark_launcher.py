@@ -863,14 +863,12 @@ def run_x11_mode(
 
     try:
         if mode.endswith("-rq"):
-            # Short socket path under /tmp or rdir/run (<107 bytes)
-            sock_dir = rdir / "run"
-            sock = sock_dir / f"m35-004-{mode}.sock"
-            if len(str(sock).encode("utf-8")) > 100:
-                sock_dir = pathlib.Path(tempfile.mkdtemp(prefix="m35-004-"))
-                sock = sock_dir / "rq.sock"
-            endpoint = str(sock)
+            # On Linux rqhost normalizes pipe names into $XDG_RUNTIME_DIR/autoos-rq/
+            # and prints `[rqhost] serving on <endpoint>`.
+            endpoint = f"m35-004-{mode}"
             env["AUTO_RQHOST_WELLKNOWN"] = endpoint
+            env["ICED_BACKEND"] = "wgpu"
+            env["AUTO_VM_WINDOW"] = "1280x800"
             h_log = rdir / "rqhost.log"
             h_f = h_log.open("w", encoding="utf-8")
             host_proc = subprocess.Popen(
@@ -882,11 +880,14 @@ def run_x11_mode(
             )
             deadline = time.monotonic() + 10.0
             while time.monotonic() < deadline:
-                if sock.exists():
+                txt = h_log.read_text(encoding="utf-8", errors="replace") if h_log.exists() else ""
+                if "[rqhost] serving on" in txt:
                     break
-                assert host_proc.poll() is None, f"rqhost exited early: {h_log.read_text()}"
+                assert host_proc.poll() is None, f"rqhost exited early: {txt}"
                 time.sleep(0.1)
-            assert sock.exists(), f"rqhost socket not created: {endpoint}"
+            assert "[rqhost] serving on" in h_log.read_text(encoding="utf-8", errors="replace"), (
+                f"rqhost did not report serving for {endpoint}"
+            )
 
         c_log = rdir / "client.log"
         c_f = c_log.open("w", encoding="utf-8")
@@ -971,7 +972,9 @@ def run_x11_mode(
         h_rc = terminate_tree(host_proc, timeout=5.0) if host_proc is not None else None
         if endpoint:
             time.sleep(0.3)
-            listener_gone = not pathlib.Path(endpoint).exists() or host_proc is None or host_proc.poll() is not None
+            # Confirm rqhost exited and no socket listener remains in /proc/net/unix
+            unix_txt = pathlib.Path("/proc/net/unix").read_text(encoding="utf-8", errors="replace")
+            listener_gone = (host_proc is None or host_proc.poll() is not None) and (endpoint not in unix_txt)
 
         c_txt = c_log.read_text(encoding="utf-8", errors="replace")
         return {
