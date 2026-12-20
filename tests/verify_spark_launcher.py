@@ -989,7 +989,8 @@ def run_x11_mode(
             "listener_gone": listener_gone,
             "elapsed_ms": round((now_ns() - t0) / 1e6, 1),
             "client_log_tail": c_txt.splitlines()[-10:],
-            "host_channel_wired": mode.startswith("av-"),
+            "host_channel_wired": False,
+            "host_channel_note": "standalone X11 window check; real stdin/stdout pipe is tested in host-integration (V-01/V-02/V-04)",
         }
     finally:
         terminate_tree(client_proc)
@@ -1033,10 +1034,17 @@ def main() -> int:
     }
 
     if args.mode in ("host-integration", "all"):
-        report["results"]["v01"] = test_v01_host_channel(root, tool)
-        report["results"]["v02"] = test_v02_real_target_activation(root, tool, maker, catalog)
-        report["results"]["v03"] = test_v03_corrupt_packages_and_recovery(root, maker, catalog)
-        report["results"]["v04"] = test_v04_disconnect_and_storage_audit(root, tool)
+        for key, fn in (
+            ("v01", lambda: test_v01_host_channel(root, tool)),
+            ("v02", lambda: test_v02_real_target_activation(root, tool, maker, catalog)),
+            ("v03", lambda: test_v03_corrupt_packages_and_recovery(root, maker, catalog)),
+            ("v04", lambda: test_v04_disconnect_and_storage_audit(root, tool)),
+        ):
+            res = fn()
+            report["results"][key] = res
+            p_out = root / "logs" / f"verify-{key}.json"
+            p_out.parent.mkdir(parents=True, exist_ok=True)
+            p_out.write_text(json.dumps(res, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     if args.mode == "all":
         for m in ("av-independent", "av-rq", "a2r-independent", "a2r-rq"):
