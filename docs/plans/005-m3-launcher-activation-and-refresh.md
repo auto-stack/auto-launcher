@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-launcher/launcher]
-current_step: 1
+current_step: 4
 total_steps: 6
 ---
 
@@ -83,8 +83,8 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 复用独立 auto-launcher 开发检出，按产品仓规则维护唯一写入点，不在 AutoOS 组合子模块开发。材料登记到 `~/autostack/plan-artifacts/plan-005/auto-launcher/`，按机器和轮次隔离，原始日志不入库。禁止在树内建链接，清理前按仓规做归属与守卫检查。
 
 - [x] T-01 · work · 核 §4 前置，定位当前宿主反馈缺口并核目录。 V-01，AC-01。
-- [ ] T-02 · work · 接 T-01，接入真实返回及状态写入。 V-02，AC-02。
-- [ ] T-03 · work · 接 T-02，验证重复、失效和卸载。 V-02、03，AC-02、03。
+- [x] T-02 · work · 接 T-01，接入真实返回及状态写入。 V-02，AC-02。
+- [x] T-03 · work · 接 T-02，验证重复、失效和卸载。 V-02、03，AC-02、03。
 - [ ] T-04 · work · 接 T-03，完成本机启动反馈、目录与历史复验，交联动输入。V-04，AC-03。
 - [ ] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-005.md`。AC-04。
 - [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-005.md`，更新排期引用，归档和守卫清理。AC-05。
@@ -115,9 +115,19 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 
 采用版本、工具或场景变化时，原证据仅供对照，补验受影响项。本次修订不扩大执行、发布或环境操作授权。
 
+### 2026-12-21 · stage: work · PLAN-005 r2 · outcome: **部分交付（3/6，T-04 余项见下）** · repo: `/home/zpm/autostack/auto-launcher` `main` · base: `5a7400d` · scope: `/home/zpm/autostack/plan-artifacts/plan-005/auto-launcher/`（已登记 `.retention/policy.json`）· 主机: Spark Linux ARM64，X11 会话 9776（`LockedHint=no`）。
+
+- **授权与跨仓实施**。用户 2026-12-20 授权在独立专树实施 §10 的回执下行与 AV 存储，只留分支提交，不合入、不推送。auto-ui 专树 `/home/zpm/autostack/.wt/launcher-005/auto-ui` 分支 `launcher-005`，基 `d056b46a`，提交 **`a66a245c`**（9 文件 +305/−20）：`desktop_host` 在 `launch_or_activate` 成败处回 `ok|focus|fail`；`desktop_surface_io` 保留下行 writer（`Downstream::Line`）；`auto_ui_tool` stdin 读者识别 `autoos.launch.result\t<id>\t<status>\t<detail>`，`surface_client` 转 `LaunchResult`；`ace_widget_host` 的 `storage.get/set` 表由 `$XDG_STATE_HOME/autoos/<app_id>/storage.json` 种子并直写（`ace_app_storage`，`AUTO_UI_APP_STORAGE=0` 关闭，绑定在 `run_ace_entry_file` 等三处入口）。auto-os 专树 `/home/zpm/autostack/.wt/launcher-005/auto-os` 分支 `launcher-005`（基 `e0fbedc`）**无源码改动**，仅用于构建真实宿主。单元测试：`ace_app_storage` 2/2、`surface_io`/`widget_host` 相关 8/8。
+- **工具身份（`host/dev-005/`，`--features linux-x11`，离线）**。`auto-ui-tool eb64babb88bdab0e486691f138c6f228a4609f5416831f1b18615d40eb572317`、`emit-aunix-a2r-app acea31ce50f7c982dafe4ab951d65d002a082deb447e658318e2b82baf8cadd3`、`auto 26b43d89…`（沿用）。真实宿主 `ui-desktop b47f09e895104146603b7f27e41d7edf2f32d5283d2ec3d39c68894e5f5237ef`（`--features ace-min,auto-ui-runtime/linux-x11`，候选目录 `r13-ui-desktop/candidate/`，`ace-candidate.json` 盖章对象为只给 028-launcher 注入取证脚本的包装器 `auto-ui-tool.exe 83648053…`）。
+- **真实宿主回执（r13-ui-desktop/rd1–rd3，私有 `Xvfb :7`，隔离 HOME/XDG，`AUTO_OS_ROOT=r13-ui-desktop/osroot`，注册表 3 项：启动器、终端、备忘录）**。`ui-desktop --ace-launch 028-launcher` 拉起 Launcher surface，真实目录快照 3 项。rd1：选「终端」→ 宿主派发 auto-term 一次（PID 3531191，slot 2）→ 真实回执 `ok`；再次激活 → **无新派发**，真实回执 `focus`；`launch_seq=2`、`recent_n=1`、`recent_head=auto-term`、终端单实例存活 60s；`state/autoos/launcher/storage.json` 落 `launcher.recent_apps.0=auto-term`。rd2（同用户根重启）：`recent_n=1`、`recent_head=auto-term`。rd3（第二用户根）：`recent_n=0`、无存储文件。rc1–rc3、rb1–rb3、ra1–ra3 同判据复跑一致。
+- **mock 宿主页（r15-host，`host-integration` rc=0，仅作旁证，`host_receipt_wired=mock_host_stdin`）**。V-01 5/5；V-02 真 Notes A2R 包冷启 → 二次激活同窗 → 退出 → 重开，另加错 id 回执与 `fail` 回执：`launch_seq=4`、`recent_n=1`、`last_status=fail`、`launch_error` 带原因，同根读回 1、第二根 0，会话 158.4s；V-03 篡改三件均拒、恢复件过；V-04 断连/重连 rc=0。
+- **其余实跑（最终工具集）**。`ace_acceptance` **13/13**，新用例 3.3–6.9s（r15）。A2R 以 `r15-a2r` 重建（emit 1 次、`cargo build --offline` 1m30s、finalize/verify rc=0）：ELF `1b1a6496a149decd4039a6939c9d4943c50af5e4e99a5fbfea3c3435617f3d43`、清单 `875979f2…`，`a2r-independent` PASS 41.5s、`a2r-rq` PASS 42.1s（端点 `m35-005-a2r-rq`，`adopted`/`listener_gone` 真）。`av-independent` PASS 6.1s、`av-rq` PASS 7.6s（r14，不依赖工具）。无残留进程，真实用户目录未被写入。
+- **首败与修正**。① 包面 `storage.*` 实走 `ace_widget_host` 进程表而非模型字段，首版挂在状态帧上不落盘，改为表上直写。② 绑定入口拿到的是模块名 `app::app`，`OnceLock` 把首次失败缓存成无存储，改为只在找到 `pac.at` 时固定，并在工具入口绑定。③ 把 `ace_app_storage` 插到 `#[cfg]` 与 `ace_widget_host` 之间，使后者失去门控、A2R 生成码编不过（r14），已恢复。④ `ace_acceptance` 继承真实用户环境后把历史写进 `~/.local/state/autoos/launcher/storage.json`（本会话创建，内容为用例样本，已删），用例改为各自独立 `XDG_STATE_HOME`。⑤ 备忘录 ACE 窗口需构建合并 Rust 后端，在专树布局下 `auto-web-contract` 双根冲突（r13 try5–try7：回执 `ok` 后进程即退，二次激活变冷启），属 UI/OS 侧拓扑问题，未在本案处置。
+- **T-04 余项（未勾选）**。真实宿主下的**卸载后目录刷新/旧选择失效**（注册表为启动时装载，未能在线变更；AV 轨由 ace test_06/10/11 覆盖）；**A2R 窗口轨的宿主回执**（A2R 二进制未接 `surface_client`，两格 `host_receipt_wired=False`）；**目录参数传递**（Launcher → Explorer → 指定目录终端，按 r2 交 OS-108 联动）；真实宿主的 `fail` 回执仅有编译与单测，未在真桌面触发。
+
 ## 10. 待澄清事项与接口决策提案
 
-以下为 Launcher 侧已实现并验证的消费合同，供 auto-ui / auto-os 负责人决定是否采纳；未采纳前保持未接线状态。
+以下为 Launcher 侧已实现并验证的消费合同。第 1、2 项已按用户授权在 auto-ui 分支 `launcher-005`（`a66a245c`）实施并在真实 `ui-desktop` 上验证，**待 auto-ui 负责人复核合入**；合入前主干仍为未接线状态。第 3 项按 r2 交 OS-108。
 
 1. **回执下行**。宿主处理完 `autoos.launch\t<id>` 后，经 Launcher 的 stdin 写入一行 `autoos.launch.result\t<id>\t<status>\t<detail>`，`status` 取 `ok`（新进程已起）、`focus`（已有窗口已置前）、`fail`（含具名原因）。`surface_client` 把它转成 `LaunchResult("<id>|<status>|<detail>")`。需要：Launcher surface 保留下行 writer（当前发送首帧后丢弃）、`auto_ui_tool` stdin 读者增加该文法（现只认 `"` 开头快照与退出词）、宿主在 `launch_or_activate` 成败处写回。
 2. **历史存储**。AV 轨 `storage.*` 缺省落到用户状态目录（如 `$XDG_STATE_HOME/autoos/<app_id>/storage.json`），或与 A2R 一致由桌面宿主按应用设置 `AUTO_VM_STORAGE_FILE`。本仓前端无法自行写该目录。
