@@ -1,12 +1,12 @@
 ---
 plan_id: LAUNCHER-004
-status: execution_done
+status: archived
 feature_name: "M3.5 S5b · Spark 应用搜索、启动与重复激活（C06）"
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 5
+current_step: 7
 total_steps: 7
 supersedes_spec_components: []
 new_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
@@ -34,14 +34,14 @@ P0，归属 `028-launcher`。用户本轮仅要求制定计划。授权实施后
 
 ## 3. 技术栈
 
-Auto 源、ACE/AV、受检 A2R、ARM64 GNU ELF、X11、独立 RQHost、Python unittest。只在授权后的独立 `~/autostack/auto-launcher` 仓 `main` 上按 [AutoOS §2.1](../../../auto-os/AGENTS.md) 执行。组合子模块只读。
+Auto 源、ACE/AV、受检 A2R、ARM64 GNU ELF、X11、独立 RQHost、Python unittest。只在授权后的独立 `~/autostack/auto-launcher` 仓 `main` 上按 [AutoOS §2.1](../../../../auto-os/AGENTS.md) 执行。组合子模块只读。
 
 ## 4. 需求分析与背景调查
 
-- 依据 [联合路线](../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b)、[C01 §3 C06](../../../auto-os/docs/specs/release/m3-release-app-scope.md)、[OS-101 清单](../../../auto-os/docs/reports/m35-linux-product-inventory.md)、[B05](../../../auto-os/docs/specs/release/linux-app-launch.md) 和 [查询合同](../specs/launcher/query-provider-core.md)。
+- 依据 [联合路线](../../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b)、[C01 §3 C06](../../../../auto-os/docs/specs/release/m3-release-app-scope.md)、[OS-101 清单](../../../../auto-os/docs/reports/m35-linux-product-inventory.md)、[B05](../../../../auto-os/docs/specs/release/linux-app-launch.md) 和 [查询合同](../../specs/launcher/query-provider-core.md)。
 - 规划基线 `7d20c1e886` 与 AutoOS `2fd971f` 的 gitlink 相同。`pac.at` 仍有 Vue 声明及 `launcher.exe`。`src/front/app.at` 已有 `HostSnapshot`，重置应用和快速链接数组，逐行收四列，再调用 `Open`。`Launch` 更新五槽历史并写 `__desktop_cmd` 和 `launch_seq`。
 - AutoUI `c2234fef` 的 `crates/auto-ui-runtime/src/ui/ace_node_desktop.rs` 及 `ace_node_desktop/surface_client.rs` 接收完整快照，按序号发出 `autoos.launch`。当前宿主通过 `AUTO_UI_IN_DESKTOP=1`、`AUTO_OS_SURFACE=028-launcher` 启用通道，`SurfaceClient::publish` 在写出并刷新后更新已发序号。分别查 AV 和 A2R 的实际消费者。`tests/ace_acceptance.py` 验组件状态，无法证明宿主激活。002 的 Windows 宿主、003 的插件和文件检索保持独立。
-- 采用 [UI-277 观测方法](../../../auto-ui/docs/guides/spark-counter-matrix.md)。OS-100 的 x64 交件只作格式对照。先核可用的真实 ARM64 目标，优先 Notes，再接 Explorer 和 AutoTerm；依赖未交时保留该目标待验。
+- 采用 [UI-277 观测方法](../../../../auto-ui/docs/guides/spark-counter-matrix.md)。OS-100 的 x64 交件只作格式对照。先核可用的真实 ARM64 目标，优先 Notes，再接 Explorer 和 AutoTerm；依赖未交时保留该目标待验。
 
 ## 5. 详细设计
 
@@ -60,7 +60,7 @@ Auto 源、ACE/AV、受检 A2R、ARM64 GNU ELF、X11、独立 RQHost、Python un
 
 ## 6. 测试设计
 
-以下均待执行。实施时在仓外登记 `~/autostack/plan-artifacts/plan-004/auto-launcher/`，每轮独立 HOME、XDG、临时目录、端点和日志。AV 与 A2R 分别绑定真实工具路径、锁、输入和 ELF。按 [Spark 指南](../../../auto-lang/docs/guides/m35-spark-execution.md) 预约解锁桌面，只操作测试窗口。授权后从产品根使用下列入口，第二个由 T-02 增加。
+以下均待执行。实施时在仓外登记 `~/autostack/plan-artifacts/plan-004/auto-launcher/`，每轮独立 HOME、XDG、临时目录、端点和日志。AV 与 A2R 分别绑定真实工具路径、锁、输入和 ELF。按 [Spark 指南](../../../../auto-lang/docs/guides/m35-spark-execution.md) 预约解锁桌面，只操作测试窗口。授权后从产品根使用下列入口，第二个由 T-02 增加。
 
 ```bash
 AUTO_UI_ACE_BIN="$TOOL" python3 -B -m unittest discover -s tests -p 'ace_acceptance.py' -v
@@ -92,8 +92,8 @@ python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mod
 - [x] T-03 · work · 接 T-02，追 `Launch` 到宿主的启动与聚焦，按归属修复，验 V-02。AC-02。
 - [x] T-04 · work · 接 T-03，验坏件、换代、历史、失联与恢复，执行 V-03、04。AC-03、04。
 - [x] T-05 · work · 汇总四格、真实宿主、错误边界及 W3 重建说明，复核 V-01～04。AC-01～04。
-- [ ] T-06 · review · 冻结提交独立复审，缺口退回对应工作项。AC-05。
-- [ ] T-07 · merge · 复验、沉淀 SD-01、回填路线、归档并清理本案。AC-06。
+- [x] T-06 · review · 冻结提交独立复审，缺口退回对应工作项。AC-05。
+- [x] T-07 · merge · 复验、沉淀 SD-01、回填路线、归档并清理本案。AC-06。
 
 ## 9. 复审记录
 
@@ -120,6 +120,8 @@ python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mod
     - `a2r-independent` / `a2r-rq`：**blocked（交 `auto-ui` / `UI-278` / `OS-102`）** — 已出具结构化 `status: "blocked"` 回执，准确记录 `--emitter auto` 未回落 `PickCat`、`--emitter rust-ui` 2 处既有 E0308 及 A2R 未接 `surface_client`。
     - 其余跨仓移交：AV 缺少宿主启动结果反馈通道、AV/A2R 缺 `$XDG_STATE_HOME/autoos/launcher/` 默认存储绑定、真实 x64 安装消费交 `OS-102`。
   - **status**: `execution_done` (5/7) · next: T-06 独立复审。
+- 2026-12-20 · stage: review · LAUNCHER-004 r1 · outcome: `needs_fix` → r2 **`pass`** · reviewer: `5a5e7a60-ebd2-4e4f-a057-faa239d0a580` · r1 (`c04b934f83a614f878537be531b56335d2486b6`): F-01(`SD-01`)、F-02(`host_channel_wired`)、F-03(分阶段回执)、F-04(`HostSnapshot` A2R 7 处错误)；r2 (`6fd3249e5ed2a12c0eddf994ba81d8d4bdf4b57b`): 0 项阻断，F-01～F-04 全部关闭。详见 [plan-004.md](../../reviews/plan-004.md)。
+- 2026-12-20 · stage: merge · LAUNCHER-004 r1 · outcome: **`archived` (7/7)** · 规范 [spark-desktop-activation.md](../../specs/launcher/spark-desktop-activation.md)（`SD-01`）与交付报告 [plan-004.md](../../reports/plan-004.md) 已落盘，`ace_acceptance.py` 7/7、V-01～V-04、`av-independent`/`av-rq`（`host_channel_wired: false`）通过；`a2r-independent`/`a2r-rq` 如实 `blocked` 并移交 `auto-ui`/`UI-278`/`OS-102`。路线已回填至 `auto-lang`，仓外材料 `plan-004/auto-launcher` 按策略清理并登记 SHA-256。
 
 ## 10. 待澄清事项
 

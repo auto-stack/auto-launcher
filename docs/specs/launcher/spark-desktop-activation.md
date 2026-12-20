@@ -27,7 +27,7 @@
 | 坏包拒绝与恢复（Spark ARM64 开发包） | 已验证 | `emit-aunix-a2r-app verify` 拒收篡改 `.desktop`、`package-manifest.json` 与 ELF 字节；恢复原件通过。x64 B05 `linux_pkg.rs` 原门禁未动，交 `OS-102` |
 | AV 启动结果反馈通道 | **缺失（跨仓）** | `desktop_surface_io.rs` 当前仅单向上行 `autoos.launch\t<id>`，无宿主成功/失败回传，Launcher 无法区分“已发意图”与“宿主启动成功”。交 `auto-ui` / `auto-os` |
 | `launcher.recent_apps.0..4` 持久化路径 | **未默认接 C06 XDG（跨仓）** | AV 将 `storage.get/set` 改写为内存字段 `.__st_<key>`；A2R 走 `auto_host_runtime::storage`（`AUTO_VM_STORAGE_FILE` 或临时目录）。两者均未默认绑定 `$XDG_STATE_HOME/autoos/launcher/`。交 `auto-ui` / `auto-os` |
-| A2R `spark-arm64-dev` 打包与真窗 | **blocked（跨仓）** | `--emitter auto` 报 ``button `` references missing ACE handler `PickCat` `` 且未回落；`--emitter rust-ui` 触发 `used[best]=1`（E0308 `Value` vs int）、`PickCat(c)`（E0308 `__at_str(&String)`）及 `src/main.rs:526` `HostSnapshot` 7 处生成错误（`__at_len(&Vec<String>)`、`line.split(&"\t")`、`__at_len(&Split)`、`4×E0608 parts[0..3]`），且生成二进制未接 `surface_client`。交 `auto-ui` / `UI-278` / `OS-102` |
+| A2R `spark-arm64-dev` 打包与真窗 | **blocked（跨仓）** | `--emitter auto` 报 ``button `` references missing ACE handler `PickCat` `` 且未回落；`--emitter rust-ui` 触发 `used[best]=1`（E0308 `Value` vs int）、`PickCat(c)`（E0308 `__at_str(&String)`）及 `src/main.rs:526` `HostSnapshot` 7 处生成错误（`__at_len(&Vec<String>)`、`line.split("\t".to_string())`、`__at_len(&Split)`、`4×E0608 parts[0..3]`），且生成二进制未接 `surface_client`。交 `auto-ui` / `UI-278` / `OS-102` |
 | 其它 ASCII 控制字符（`<0x20` 除 `\r`/`\t`/`\n`） | 已知限制 | 当前 `HostSnapshot` 检查 `\r`、`\t`（列数）、`\n`（分行），其余控制字符由宿主 `surface_client.rs` / `desktop_surface_io.rs` `char::is_control` 二次兜底 |
 
 ## 4. 相关
