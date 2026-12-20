@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-005
-status: drafting
+status: executing
 feature_name: "M3 C06 · Launcher 真实启动、聚焦和卸载刷新"
 author: [Codex]
 created_at: 2026-12-20
@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-launcher/launcher]
-current_step: 0
+current_step: 1
 total_steps: 6
 ---
 
@@ -54,7 +54,7 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 
 ## 6. 测试设计
 
-均待执行。按原配置记录主机、命令、退出码、实际分母、耗时、原始失败、重放、排除、产物摘要与回收。无样本、缺件或未触达业务保持待验。
+执行状态见 §9；未触达项保持待验。按原配置记录主机、命令、退出码、实际分母、耗时、原始失败、重放、排除、产物摘要与回收。无样本、缺件或未触达业务保持待验。
 
 用 `python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mode <模式>` 分别验 host-integration、av-independent、av-rq、a2r-independent、a2r-rq。CATALOG 来自本次真实安装清单。Spark 的真实开发窗口结果先交 [OS-105 · S5b](../../../auto-os/docs/plans/105-m35-spark-apps-acceptance.md)。M3 安装态另按[应用启动合同](../../../auto-os/docs/specs/release/linux-app-launch.md)在 Aunix 普通账户用菜单和 `ui-desktop --launch-installed <id> --render-mode <independent 或 rq>` 核同版只读包，AV 从工程入口运行。分别记录业务状态、进程、窗口和 RQ 端点。
 
@@ -75,7 +75,7 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 
 复用独立 auto-launcher 开发检出，按产品仓规则维护唯一写入点，不在 AutoOS 组合子模块开发。材料登记到 `~/autostack/plan-artifacts/plan-005/auto-launcher/`，按机器和轮次隔离，原始日志不入库。禁止在树内建链接，清理前按仓规做归属与守卫检查。
 
-- [ ] T-01 · work · 核 §4 前置，定位当前宿主反馈缺口并核目录。 V-01，AC-01。
+- [x] T-01 · work · 核 §4 前置，定位当前宿主反馈缺口并核目录。 V-01，AC-01。
 - [ ] T-02 · work · 接 T-01，接入真实返回及状态写入。 V-02，AC-02。
 - [ ] T-03 · work · 接 T-02，验证重复、失效和卸载。 V-02、03，AC-02、03。
 - [ ] T-04 · work · 接 T-03 和 §4 现场条件，用实际安装入口做跨应用回验。 V-04，AC-03。
@@ -84,8 +84,25 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 
 ## 9. 复审记录
 
+- 2026-12-20 · stage: work · PLAN-005 r1 · outcome: **blocked（部分交付，1/6）** · repo: `/home/zpm/autostack/auto-launcher` `main` · base: `24efebc495a79050df5d3e31fc402e2f406a4cc3` · commit: `3fe772f`（未推送） · scope: `/home/zpm/autostack/plan-artifacts/plan-005/auto-launcher/`（已登记 `.retention/policy.json`）。
+  - **T-01 事实（AC-01）**。宿主→Launcher 仍无启动回执：下行只有首帧目录快照（`desktop_surface_io.rs` 发送后丢弃 writer），上行只转发 `launch\t`，`open\t` 意图不转发。AV 把 `storage.*` 改写为内存字段，A2R 走 `AUTO_VM_STORAGE_FILE`，全仓无 `$XDG_STATE_HOME/autoos/launcher` 绑定。ACE 前端 handler 内 `env.get`/`fs.*` 无法发射（探针报 `cannot emit a checked widget transition`），XDG 历史不能在本仓前端落地。真实安装清单未交（OS-106 `drafting`）；目录源仍是 `pac.at` 注册表，无 installed 合并。`ui-desktop` 无 aarch64 构建，`--launch-installed` 本机不可执行。EXPLORER-009、TERM-031 均 `drafting`，无指定目录/终端合同。
+  - **工具与输入**。规划时的 LAUNCHER-004 工具与 Notes 样本已随 `plan-004` 清理；执行中借用的 OS-105 `d3d7c5d5…` 也被其负责人清理，最终绑定 NOTES-010 工具集：`auto-ui-tool 071d8dfc125c3203b009be942cc1e7f455c398ae504022bd3782606c42a7e5fa`、`emit-aunix-a2r-app b24166ca683e99dcb7769c2c3ded71fad1391cde47879db79d94f2a200781902`、`auto 26b43d89b0256ba06e5b30e635fcccdeb4f409ee71719a7614173298edc88603`（源 `auto-ui a084f29692be`、`auto-lang 0942221597da`，`plan-010/auto-notes/inputs.txt`），副本在本案 `host/debug/`。Notes 样本取 NOTES-010 候选：ELF `4b091bcb994c6aa6845d86faab1e4af755dda6a0ab818c6c2d0ab696e4d720ee`、清单 `836eac88a908f6634a15256115dfd50fae2bdf0025879dfbeff0a35136ed2299`（开发包，非安装态）。
+  - **本仓改动（`3fe772f`）**。`src/front/app.at`：托管模式 apps 启动只登记 `pending_id`/`pending_key`，新增 `LaunchResult("id|status|detail")`——`ok`/`focus` 提交最近五槽，`fail` 不写并留 `launch_error`，id 不符、未知状态、重复回执无副作用；历史写入抽为 `CommitRecent`，`recent_n`/`recent_head` 为标量镜像；合法快照到达即修剪已卸载的 apps 最近项。独立模式与快捷链接保持即时写入。
+  - **A2R 路径解阻**。`rust-ui` 发射器现可生成含应用逻辑的 Launcher（生成码含 `HostSnapshot`、`launch_seq`、`LaunchResult`）。以本案源 `2232bd3b7abc…` 重建：emit 1 次、`cargo build --offline` dev 1m30s、finalize 后 ELF `eb61c9968ca2db119f6e0504ac9ab282f172130a3ea6f5f85cbf444f6144a83f`，`verify` rc=0。A2R 二进制仍未接 `surface_client`，窗内交互未驱动。
+  - **本轮实跑（Spark ARM64，X11 会话 9776 解锁；`LockedHint=no`；Xorg 磁盘二进制已被系统更新替换，门禁按进程身份核）**：
+    - `ace_acceptance.py` 逐例独立计时 **13/13**（r03，总 80.9s）。新增 test_07 6.436s、test_08 6.326s、test_09 4.014s、test_10 3.641s、test_11 3.624s、test_12 3.221s，均 ≤10s。test_05 为 004 既有用例 19.607s。首败：test_10 因镜像未随修剪更新而误判（实际修剪已生效），已修；`recent_n` 初版类型为 str 触发 `type-mismatch`，已改为 int。
+    - 四格（r05）：`av-independent` PASS 窗 `0x2600004` 5.4s；`av-rq` PASS `adopted=true`、`listener_gone=true` 7.4s；`a2r-independent` PASS 41.2s；`a2r-rq` PASS `adopted=true`、`listener_gone=true` 42.1s。首败（r04）：`launch-dev` 校验 1.16GB 调试 ELF 约 34s 才拉起子进程，旧期限 25s 找不到窗；av-rq socket 路径超 107 字节。旧脚本无窗也返回 0，现无窗即 `fail` 并退出 1。
+    - `host-integration`（r06，333s）：V-01 5/5（空目录、同名中文、在线换序、卸载选中项零指令、坏快照恢复），选中后 `pending_id` 登记、`recent_n=0`。V-02 真 Notes：冷启 PID 2929787 → 二次激活聚焦同一窗 `0x7600004`、实例数 1 → 干净退出 → 重开新 PID 2932971；3 条意图、`launch_seq=3`。V-03 篡改 desktop/清单/ELF 均 rc=1，恢复件 rc=0。V-04 断连/重连 rc=0，`av_wrote_xdg_state_home=false`。无残留进程。
+    - 并发说明：等待 EXPLORER-009 窗口约 9 分钟后仍在跑，本计划按进程树定位自有窗口后继续，未操作他人窗口。`auto run`（av-rq）在隔离 HOME 内按 CLI 默认行为克隆了 automan 索引。
+  - **未达成**。V-02「重启读回最近应用」：`host_receipt_wired=false`、`history_status=blocked`，读回 0 条——Launcher 侧消费已验，但真实宿主不发回执、AV 无 XDG 存储。V-04 跨应用链路未执行。T-02～T-04、T-05、T-06 保持未勾选。
+  - **解除条件**。① auto-ui/auto-os 采纳 §10 的回执下行并接宿主写回；② AV 存储默认落用户状态目录；③ OS-106 交安装清单，Explorer/Term 交目录与终端合同；④ 上述落地后重跑 `host-integration` 与 `a2r-*`，再进 T-05。
 2026-12-20 · stage: new · r1 · outcome: pass · 仅完成规划。next: work，待执行授权。§1～8 以获准时本文件的 Git 版本为准。未开工，V-01～04 未执行。
 
-## 10. 待澄清事项
+## 10. 待澄清事项与接口决策提案
 
-主办人先核宿主是否已有能区分成功、聚焦和失败的回执。若要新增跨仓协议，先提交接口决策，保留未验证状态。
+以下为 Launcher 侧已实现并验证的消费合同，供 auto-ui / auto-os 负责人决定是否采纳；未采纳前保持未接线状态。
+
+1. **回执下行**。宿主处理完 `autoos.launch\t<id>` 后，经 Launcher 的 stdin 写入一行 `autoos.launch.result\t<id>\t<status>\t<detail>`，`status` 取 `ok`（新进程已起）、`focus`（已有窗口已置前）、`fail`（含具名原因）。`surface_client` 把它转成 `LaunchResult("<id>|<status>|<detail>")`。需要：Launcher surface 保留下行 writer（当前发送首帧后丢弃）、`auto_ui_tool` stdin 读者增加该文法（现只认 `"` 开头快照与退出词）、宿主在 `launch_or_activate` 成败处写回。
+2. **历史存储**。AV 轨 `storage.*` 缺省落到用户状态目录（如 `$XDG_STATE_HOME/autoos/<app_id>/storage.json`），或与 A2R 一致由桌面宿主按应用设置 `AUTO_VM_STORAGE_FILE`。本仓前端无法自行写该目录。
+3. **安装清单与跨应用合同**。Launcher 只消费 `id\ttitle\ticon\tcategory` 快照；安装态目录的生成、卸载通知，以及 Launcher → Explorer 指定目录 → 终端的参数合同由 OS-106、EXPLORER-009、TERM-031 交出后再联调。
+
