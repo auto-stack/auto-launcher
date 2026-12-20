@@ -55,8 +55,11 @@ def run_ace_launcher(
     tool = resolve_tool_bin()
     tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix="auto-launcher-ace-"))
     ev_path = tmp_dir / "evidence.json"
+    # AV storage persists under the user state dir; keep each case to its own root.
+    (tmp_dir / "state").mkdir()
     try:
         env = os.environ.copy()
+        env["XDG_STATE_HOME"] = str(tmp_dir / "state")
         env["AUTO_UI_ENGINE"] = engine
         env["AUTO_UI_ACE_BIN"] = str(tool)
         env["AUTO_UI_EVIDENCE_PATH"] = str(ev_path)

@@ -4,9 +4,10 @@
 LAUNCHER-004 covered the AV channel and recorded the A2R emitter as blocked.
 LAUNCHER-005 adds receipt-driven history (`LaunchResult`), recent pruning on
 catalog refresh, and the A2R window cells via the rust-ui emitter. The suite
-reports `host_receipt_wired` on every host-facing receipt: the mock host here
-never sends a launch receipt, so receipt-dependent checks are recorded as
-blocked, never passed.
+reports `host_receipt_wired` on every host-facing receipt. This suite has no
+desktop host: V-02's mock host writes the `autoos.launch.result` line over the
+launcher's real stdin (`mock_host_stdin`); lanes where it stays silent are
+marked False and never count a receipt as observed.
 
 Usage:
     python3 -B tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mode "$MODE"
@@ -396,6 +397,13 @@ def send_surface_snapshot(proc: subprocess.Popen[str], body: str) -> None:
     proc.stdin.flush()
 
 
+def send_surface_receipt(proc: subprocess.Popen[str], app_id: str, status: str, detail: str) -> None:
+    """Host -> launcher receipt line (desktop_surface_io `Downstream::Line`)."""
+    assert proc.stdin is not None
+    proc.stdin.write(f"autoos.launch.result\t{app_id}\t{status}\t{detail}\n")
+    proc.stdin.flush()
+
+
 def spawn_stdout_collector(proc: subprocess.Popen[str]) -> tuple[list[str], threading.Thread]:
     lines: list[str] = []
     lock = threading.Lock()
@@ -522,7 +530,7 @@ def test_v01_host_channel(root: pathlib.Path, tool: pathlib.Path) -> dict[str, A
                     "recent_head",
                 )
             },
-            # Mock host has no launch-receipt path: history must stay uncommitted.
+            # No receipt is sent in these cases: history must stay uncommitted.
             "host_receipt_wired": False,
             "stderr_tail": stderr.splitlines()[-5:],
         }
@@ -619,7 +627,7 @@ def test_v02_real_target_activation(
     l_env["AUTO_UI_IN_DESKTOP"] = "1"
     l_env["AUTO_OS_SURFACE"] = "028-launcher"
     l_env["AUTO_UI_EVIDENCE_PATH"] = str(l_ev_path)
-    l_env["AUTO_UI_HOLD_MS"] = "180000"
+    l_env["AUTO_UI_HOLD_MS"] = "600000"
     l_env["AUTO_UI_MIN_FRAMES"] = "4"
     l_env["AUTO_UI_TICK_INTERVAL_MS"] = "200"
     # 3 intentional picks spaced well beyond 1.1 GB debug autonix-notes ELF launch-dev (~50s):
@@ -627,7 +635,8 @@ def test_v02_real_target_activation(
     l_env["AUTO_UI_SCRIPT"] = (
         "6:send:0:SetQ:笔记,9:send:0:Pick,"
         "400:send:0:Open,403:send:0:SetQ:笔记,406:send:0:Pick,"
-        "520:send:0:Open,523:send:0:SetQ:笔记,526:send:0:Pick"
+        "520:send:0:Open,523:send:0:SetQ:笔记,526:send:0:Pick,"
+        "650:send:0:Open,653:send:0:SetQ:笔记,656:send:0:Pick"
     )
 
     launcher_proc: subprocess.Popen[str] | None = None
@@ -689,6 +698,38 @@ def test_v02_real_target_activation(
         )
         lines, reader = spawn_stdout_collector(launcher_proc)
         send_surface_snapshot(launcher_proc, "notes\t笔记\tnotebook\tnotes")
+        # Mock desktop host: answer each autoos.launch intent on the launcher's
+        # stdin as soon as it is emitted, like desktop_host does after
+        # launch_or_activate. A mismatched-id receipt precedes the fail one.
+        replies_list = [
+            ("notes", "ok", "pid (see cold_launch)"),
+            ("notes", "focus", "window (see repeat_activate)"),
+            ("notes", "ok", "pid (see relaunch_after_exit)"),
+            ("ghost", "ok", "pid 0"),
+            ("notes", "fail", "spawn failed: exec /nonexistent"),
+        ]
+        replies = iter(replies_list)
+        answered = 0
+
+        def answer_launches() -> None:
+            # Intents 1..3 take one receipt each; intent 4 takes the last two.
+            nonlocal answered
+            while launcher_proc.poll() is None:
+                seen = sum(1 for line in list(lines) if line.startswith("autoos.launch\t"))
+                target = len(replies_list) if seen >= 4 else min(seen, 3)
+                if answered >= target:
+                    time.sleep(0.05)
+                    continue
+                app_id, status, detail = next(replies)
+                answered += 1
+                try:
+                    send_surface_receipt(launcher_proc, app_id, status, detail)
+                except (BrokenPipeError, ValueError):
+                    return
+
+        # The session ends once the last script step ran, so receipts must not
+        # wait for this thread (Notes launch verification blocks it for ~50s).
+        threading.Thread(target=answer_launches, daemon=True).start()
 
         # 1) Cold launch on first autoos.launch\tnotes
         launches = wait_for_launch_lines(lines, 1, timeout=30.0)
@@ -736,47 +777,76 @@ def test_v02_real_target_activation(
         assert pid2 != pid1, f"expected new PID after exit, got {pid2} == {pid1}"
         events.append({"phase": "relaunch_after_exit", "pid": pid2, "xid": hex(win2), "t_ms": round((now_ns() - t0) / 1e6, 1)})
 
+        # 4) Intent answered with a fail receipt: no history commit, error surfaced
+        launches = wait_for_launch_lines(lines, 4, timeout=150.0)
+        assert len(launches) == 4 and launches[3] == "autoos.launch\tnotes", launches
+        deadline = time.monotonic() + 15.0
+        while answered < 5 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert answered == 5, answered
+        events.append({"phase": "fail_receipt", "launches": 4, "t_ms": round((now_ns() - t0) / 1e6, 1)})
+
         # Clean shutdown
         rc2 = terminate_tree(np2, timeout=5.0)
-        l_rc = launcher_proc.wait(timeout=60)
+        l_rc = launcher_proc.wait(timeout=180)
         reader.join(timeout=2)
         ev = json.loads(l_ev_path.read_text(encoding="utf-8")) if l_ev_path.is_file() else {}
         s0 = (ev.get("sessions") or [{}])[0]
         state = dict((s0.get("package_states") or [[]])[0])
         assert l_rc == 0, f"launcher exited {l_rc}"
-        assert state.get("launch_seq") == 3, state
-        # The mock host answered none of the three intents, so nothing is committed.
-        assert state.get("recent_n") == 0, state
-        assert state.get("last_status") == "", state
+        assert state.get("launch_seq") == 4, state
+        # ok / focus / ok commit one entry (deduped by stable id); fail and the
+        # mismatched-id receipt add nothing.
+        assert state.get("recent_n") == 1, state
+        assert state.get("last_status") == "fail", state
+        assert state.get("launch_error") == "spawn failed: exec /nonexistent", state
+        assert state.get("pending_id") == "", state
 
-        # LAUNCHER-005: restart with the same user roots (HOME/XDG) and read back.
-        # Only a host receipt could have committed history, so readback must be empty.
-        r_ev2 = rdir / "launcher-readback-ev.json"
-        r_env = l_env.copy()
-        r_env["AUTO_UI_EVIDENCE_PATH"] = str(r_ev2)
-        r_env["AUTO_UI_HOLD_MS"] = "4000"
-        r_env["AUTO_UI_SCRIPT"] = ""
-        rb_proc = subprocess.Popen(
-            [str(tool), "--internal-vm-exec-ace", str(APP_ENTRY)],
-            cwd=str(REPO_ROOT),
-            env=r_env,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        try:
-            send_surface_snapshot(rb_proc, "notes\t笔记\tnotebook\tnotes")
-            rb_rc = rb_proc.wait(timeout=30)
-        finally:
-            terminate_tree(rb_proc)
-        rb_ev = json.loads(r_ev2.read_text(encoding="utf-8")) if r_ev2.is_file() else {}
-        rb_state = dict(((rb_ev.get("sessions") or [{}])[0].get("package_states") or [[]])[0])
-        readback_n = rb_state.get("recent_n")
+        storage_file = pathlib.Path(env["XDG_STATE_HOME"]) / "autoos" / "launcher" / "storage.json"
+        assert storage_file.is_file(), f"AV app storage not written: {storage_file}"
+        stored = json.loads(storage_file.read_text(encoding="utf-8"))
+        assert sorted(stored) == [f"launcher.recent_apps.{i}" for i in range(5)], stored
+        assert stored["launcher.recent_apps.0"] == "notes", stored
+        events.append({"phase": "storage", "keys": sorted(stored)})
+
+        def readback(env_base: dict[str, str], tag: str) -> tuple[int, dict[str, Any]]:
+            r_ev = rdir / f"launcher-readback-{tag}-ev.json"
+            r_env = env_base.copy()
+            r_env["AUTO_UI_EVIDENCE_PATH"] = str(r_ev)
+            r_env["AUTO_UI_HOLD_MS"] = "4000"
+            r_env["AUTO_UI_SCRIPT"] = ""
+            rb_proc = subprocess.Popen(
+                [str(tool), "--internal-vm-exec-ace", str(APP_ENTRY)],
+                cwd=str(REPO_ROOT),
+                env=r_env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            try:
+                send_surface_snapshot(rb_proc, "notes\t笔记\tnotebook\tnotes")
+                rb_rc = rb_proc.wait(timeout=30)
+            finally:
+                terminate_tree(rb_proc)
+            rb_ev = json.loads(r_ev.read_text(encoding="utf-8")) if r_ev.is_file() else {}
+            return rb_rc, dict(((rb_ev.get("sessions") or [{}])[0].get("package_states") or [[]])[0])
+
+        # LAUNCHER-005: restart with the same user roots and read back the history.
+        rb_rc, rb_state = readback(l_env, "same")
         assert rb_rc == 0, f"readback launcher exited {rb_rc}"
-        assert readback_n == 0, rb_state
+        assert rb_state.get("recent_n") == 1, rb_state
+        assert rb_state.get("recent_head") == "notes", rb_state
+        # A second user root (fresh XDG state) sees none of it.
+        other = make_isolated_env(root / "verify-v02-user2", x11=True)
+        for key in ("AUTO_UI_ENGINE", "AUTO_UI_ACE_BIN", "AUTO_UI_IN_DESKTOP", "AUTO_OS_SURFACE"):
+            other[key] = l_env[key]
+        other["NOTES_DATA_DIR"] = str(notes_data)
+        ob_rc, ob_state = readback(other, "user2")
+        assert ob_rc == 0, f"user2 launcher exited {ob_rc}"
+        assert ob_state.get("recent_n") == 0, ob_state
         return {
             "events": events,
             "launcher_rc": l_rc,
@@ -788,18 +858,19 @@ def test_v02_real_target_activation(
             "notes_rc2": rc2,
             "readback": {
                 "same_user_roots": True,
-                "recent_n": readback_n,
+                "recent_n": rb_state.get("recent_n"),
+                "recent_head": rb_state.get("recent_head"),
                 "launcher_rc": rb_rc,
+                "second_user_root": {"recent_n": ob_state.get("recent_n"), "launcher_rc": ob_rc},
             },
-            # No host process answers autoos.launch on this lane: the launcher-side
-            # consumer is verified by tests/ace_acceptance.py (test_07..test_12).
-            "host_receipt_wired": False,
-            "history_status": "blocked",
-            "history_note": (
-                "history is committed only by a host LaunchResult receipt; the desktop host "
-                "sends no receipt yet (auto-ui desktop_surface_io.rs is one-way), so restart "
-                "readback is empty by design until the cross-repo receipt lands"
-            ),
+            "storage_file": str(storage_file),
+            "stored": stored,
+            # This lane has no desktop host: the test itself writes the
+            # `autoos.launch.result` line over the launcher's real stdin, with the
+            # same grammar desktop_host -> desktop_surface_io emits. The real host
+            # writer is compiled but not driven here (no aarch64 ui-desktop build).
+            "host_receipt_wired": "mock_host_stdin",
+            "history_status": "pass_mock_host",
             "elapsed_ms": round((now_ns() - t0) / 1e6, 1),
         }
     finally:
@@ -938,6 +1009,8 @@ def test_v04_disconnect_and_storage_audit(
     # Check whether AV created anything under XDG_STATE_HOME/autoos/launcher
     xdg_launcher_dir = pathlib.Path(env["XDG_STATE_HOME"]) / "autoos" / "launcher"
     av_wrote_xdg = xdg_launcher_dir.exists() and any(xdg_launcher_dir.rglob("*"))
+    storage_json = xdg_launcher_dir / "storage.json"
+    av_storage_keys = sorted(json.loads(storage_json.read_text(encoding="utf-8"))) if storage_json.is_file() else []
 
     # Reconnect with a fresh host process
     rdir2 = root / "verify-v04-reconnect"
@@ -969,15 +1042,21 @@ def test_v04_disconnect_and_storage_audit(
         terminate_tree(proc2)
 
     assert rc == 0 and rc2 == 0, f"disconnect rc={rc}, reconnect rc={rc2}"
+    # LAUNCHER-005: AV app storage defaults to the per-user state directory.
+    # No receipt here, so nothing is committed; the default file, if present, holds
+    # only this app's own keys.
+    assert all(re.fullmatch(r"launcher\.recent_apps\.[0-4]", key) for key in av_storage_keys), av_storage_keys
     return {
         "disconnect_rc": rc,
         "reconnect_rc": rc2,
         "launches_before_disconnect": [l for l in out.splitlines() if l.startswith("autoos.launch\t")],
         "av_wrote_xdg_state_home": av_wrote_xdg,
+        "av_storage_keys": av_storage_keys,
         "storage_note": (
-            "AV rewrites storage.get/set to in-memory model fields .__st_<key>; "
-            "A2R calls auto_host_runtime::storage (AUTO_VM_STORAGE_FILE or <tmp>/auto-vm-storage/<cwd_hash>.json). "
-            "Neither runtime defaults to $XDG_STATE_HOME/autoos/launcher/ without host wiring."
+            "AV storage.get/set is served by the process host table (auto-ui ace_widget_host), "
+            "seeded from and written through to $XDG_STATE_HOME/autoos/launcher/storage.json "
+            "(auto-ui ace_app_storage). "
+            "A2R calls auto_host_runtime::storage (AUTO_VM_STORAGE_FILE or <tmp>/auto-vm-storage/<cwd_hash>.json)."
         ),
     }
 
@@ -1214,7 +1293,11 @@ def main() -> int:
     elif args.mode != "host-integration":
         report["results"][args.mode] = run_x11_mode(args.mode, root, tool, maker, catalog, ui_root)
 
-    report["host_receipt_wired"] = False
+    report["host_receipt_wired"] = (
+        report["results"]["v02"].get("host_receipt_wired")
+        if "v02" in report["results"]
+        else False
+    )
     out_path = root / "logs" / f"verify-{args.mode}.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
