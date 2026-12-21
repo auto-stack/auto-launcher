@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-005
-status: execution_done
+status: reviewed
 feature_name: "M3 C06 · Launcher 真实启动、聚焦和卸载刷新"
 author: [Codex]
 created_at: 2026-12-20
@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-launcher/launcher]
-current_step: 4
+current_step: 5
 total_steps: 6
 ---
 
@@ -86,7 +86,7 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 - [x] T-02 · work · 接 T-01，接入真实返回及状态写入。 V-02，AC-02。
 - [x] T-03 · work · 接 T-02，验证重复、失效和卸载。 V-02、03，AC-02、03。
 - [x] T-04 · work · 接 T-03，完成本机启动反馈、目录与历史复验，交联动输入。V-04，AC-03。
-- [ ] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-005.md`。AC-04。
+- [x] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-005.md`。AC-04。
 - [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-005.md`，更新排期引用，归档和守卫清理。AC-05。
 
 ## 9. 复审记录
@@ -147,6 +147,10 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 - **如实保留边界（交下游）**：① `ui-desktop` 注册表启动时装载，安装态卸载刷新由 `C06-A`/`OS-108`/`OS-109` 验收（AV 在线刷新由 `test_06/10/11` 与 `host-integration` 覆盖）；② A2R 二进制尚未接 `surface_client`（`host_receipt_wired=false`）；③ `Launcher → Explorer → AutoTerm` 跨应用目录参数链交 `OS-108`/`OS-109`。
 - **`SD-01` 已更新**：[spark-desktop-activation.md](../specs/launcher/spark-desktop-activation.md)。
 - **首轮试跑修正**：首次 `r16` 误未传 `--features ace-min,auto-ui-runtime/linux-x11`（`ui-desktop` 缺 X11）且未拷贝 `auto` 至 `ui-target/debug/`（`av-rq` 报 ENOENT），补齐后全部通过。
+
+### 2026-12-21 · stage: review · PLAN-005 r2 · T-05 · outcome: **pass（5/6，转 T-06 归档与清理）**
+
+- 独立只读终审子代理（`30fa2d04-c28a-4292-afc9-f3aac64af3ca`）复核 `reviewed_commit: 8dd81e0c1d7eb79e1ac83d9f1d7eacbb42fa624a`，**`verdict: pass`**（0 项阻断发现，L-01～L-06 均为低/非阻断）；确认 `auto-ui@3d8df5e4` 与 `.wt/launcher-005/auto-ui` `a66a245c` 的 `patch-id` 完全一致；`SD-01` 确认通过。详情见 [docs/reviews/plan-005.md](../reviews/plan-005.md)。
 
 ## 10. 待澄清事项与接口决策提案
 
