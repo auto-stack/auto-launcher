@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-005
-status: executing
+status: execution_done
 feature_name: "M3 C06 · Launcher 真实启动、聚焦和卸载刷新"
 author: [Codex]
 created_at: 2026-12-20
@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-launcher/launcher]
-current_step: 3
+current_step: 4
 total_steps: 6
 ---
 
@@ -85,7 +85,7 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 - [x] T-01 · work · 核 §4 前置，定位当前宿主反馈缺口并核目录。 V-01，AC-01。
 - [x] T-02 · work · 接 T-01，接入真实返回及状态写入。 V-02，AC-02。
 - [x] T-03 · work · 接 T-02，验证重复、失效和卸载。 V-02、03，AC-02、03。
-- [ ] T-04 · work · 接 T-03，完成本机启动反馈、目录与历史复验，交联动输入。V-04，AC-03。
+- [x] T-04 · work · 接 T-03，完成本机启动反馈、目录与历史复验，交联动输入。V-04，AC-03。
 - [ ] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-005.md`。AC-04。
 - [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-005.md`，更新排期引用，归档和守卫清理。AC-05。
 
@@ -125,9 +125,32 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 - **首败与修正**。① 包面 `storage.*` 实走 `ace_widget_host` 进程表而非模型字段，首版挂在状态帧上不落盘，改为表上直写。② 绑定入口拿到的是模块名 `app::app`，`OnceLock` 把首次失败缓存成无存储，改为只在找到 `pac.at` 时固定，并在工具入口绑定。③ 把 `ace_app_storage` 插到 `#[cfg]` 与 `ace_widget_host` 之间，使后者失去门控、A2R 生成码编不过（r14），已恢复。④ `ace_acceptance` 继承真实用户环境后把历史写进 `~/.local/state/autoos/launcher/storage.json`（本会话创建，内容为用例样本，已删），用例改为各自独立 `XDG_STATE_HOME`。⑤ 备忘录 ACE 窗口需构建合并 Rust 后端，在专树布局下 `auto-web-contract` 双根冲突（r13 try5–try7：回执 `ok` 后进程即退，二次激活变冷启），属 UI/OS 侧拓扑问题，未在本案处置。
 - **T-04 余项（未勾选）**。真实宿主下的**卸载后目录刷新/旧选择失效**（注册表为启动时装载，未能在线变更；AV 轨由 ace test_06/10/11 覆盖）；**A2R 窗口轨的宿主回执**（A2R 二进制未接 `surface_client`，两格 `host_receipt_wired=False`）；**目录参数传递**（Launcher → Explorer → 指定目录终端，按 r2 交 OS-108 联动）；真实宿主的 `fail` 回执仅有编译与单测，未在真桌面触发。
 
+### 2026-12-21 · stage: work · PLAN-005 r2 · T-04（`r16-landed` 已合入基线复验） · outcome: **pass（4/6，转 T-05 独立复审）**
+
+- **已合入基线**：原 `auto-ui` 专树提交 `a66a245c` 已变基合入 `auto-ui` `master` 为 **`3d8df5e4`**。本轮直接基于 **`auto-ui@d613af87`** 与 **`auto-os@09a90ca`** 离线构建（`--locked --offline`，`ui-desktop` 启用 `--features ace-min,auto-ui-runtime/linux-x11`）：
+  - `auto-ui-tool`：`1517190792d421541b4b306f5893963e29a77a02fab5542b4d498226c43f32c7`
+  - `emit-aunix-a2r-app`：`bb2ebaa5b61c36bbcaed82bf770e0de51b6b5c987af6186f7b783fe995b3c101`
+  - `ui-desktop`：`990f3e3746df138a9451d0000b6e0dddd27b7cbe4add0227790bf0abc46662f1`
+  - `auto`：`26b43d89b0256ba06e5b30e635fcccdeb4f409ee71719a7614173298edc88603`
+- **真实 `ui-desktop` 宿主回执与 XDG 存储（私有 `Xvfb :7`，`r16-landed/rc1..rc3`）**：
+  - `rc1`（`69.1s`，`host_rc=-15`）：`launch_seq=2`、`LaunchResult` 先 `ok` 后 `focus`、单个 `auto-term` 子进程（PID `110745`、`etimes=61`）、`recent_n=1`、`recent_head="auto-term"`、`errors=[]`、落盘 `$XDG_STATE_HOME/autoos/launcher/storage.json`。
+  - `rc2`（`13.6s`，复用 `rc1/state`）：`recent_n=1`、`recent_head="auto-term"`、`sel_result_id="auto-term"`、`errors=[]` — 重启读回通过。
+  - `rc3`（`13.6s`，全新隔离用户）：`recent_n=0`、`recent_head=""`、`storage=null`、`state_apps=[]`、`errors=[]` — 双用户隔离通过。
+- **`ace_acceptance.py`**：**13/13 PASS**（新增 `test_06..12` 与 `test_registry_snapshot` 均为 `3.002s`–`6.955s` ≤10s；既有 `test_05` `15.995s`）。
+- **`host-integration`**：**PASS（`rc=0`，`mock_host_stdin`）**；V-01 5/5、V-02 `launch_seq=4`、V-03 坏件（`bad_desktop`/`bad_manifest`/`bad_elf` 均 `rc=1`、`restored` `rc=0`）。
+- **A2R Launcher 重建（`auto-ui@d613af87`，`spark-arm64-dev`）**：`build`/`finalize`/`verify` 均 `rc=0`；ELF `8e8120a7f42167a3fa9756571d50bf0c94055fe782028f5b8db7fb15242fabb5`、`package-manifest.json` `14806e9f8f442e6eaf3e380ee0e1ad8d7393934abec182d34d10573f0691ad3d`、`launcher.release.json` `49ae64cbf35b703b1601145bf46446a1ea828cdaefffb6f026a3f9f4c00e01d9`。
+- **四格真窗（Spark X11 `:1`，会话 `9776` `State=active`、`LockedHint=no`）**：
+  - `av-independent`：**PASS**（PID `101594`、`0x6000004`、`5403.6ms`、`host_receipt_wired=false`）
+  - `av-rq`：**PASS**（PID `117127`、`0x5e00004`、`m35-005-av-rq`、`adopted=true`、`listener_gone=true`、`7527.8ms`、`host_receipt_wired=false`）
+  - `a2r-independent`：**PASS**（PID `119537`、`0x5e00004`、`40825.1ms`、`host_receipt_wired=false`）
+  - `a2r-rq`：**PASS**（PID `119718`、`0x5e00004`、`m35-005-a2r-rq`、`adopted=true`、`listener_gone=true`、`41393.7ms`、`host_receipt_wired=false`）
+- **如实保留边界（交下游）**：① `ui-desktop` 注册表启动时装载，安装态卸载刷新由 `C06-A`/`OS-108`/`OS-109` 验收（AV 在线刷新由 `test_06/10/11` 与 `host-integration` 覆盖）；② A2R 二进制尚未接 `surface_client`（`host_receipt_wired=false`）；③ `Launcher → Explorer → AutoTerm` 跨应用目录参数链交 `OS-108`/`OS-109`。
+- **`SD-01` 已更新**：[spark-desktop-activation.md](../specs/launcher/spark-desktop-activation.md)。
+- **首轮试跑修正**：首次 `r16` 误未传 `--features ace-min,auto-ui-runtime/linux-x11`（`ui-desktop` 缺 X11）且未拷贝 `auto` 至 `ui-target/debug/`（`av-rq` 报 ENOENT），补齐后全部通过。
+
 ## 10. 待澄清事项与接口决策提案
 
-以下为 Launcher 侧已实现并验证的消费合同。第 1、2 项已按用户授权在 auto-ui 分支 `launcher-005`（`a66a245c`）实施并在真实 `ui-desktop` 上验证，**待 auto-ui 负责人复核合入**；合入前主干仍为未接线状态。第 3 项按 r2 交 OS-108。
+以下为 Launcher 侧已实现并验证的消费合同。第 1、2 项已按用户授权在 `auto-ui` 实施并变基合入 `master`（**`3d8df5e4`**，并在 `d613af87` 完成 `r16-landed` 复验）。第 3 项按 r2 交 OS-108。
 
 1. **回执下行**。宿主处理完 `autoos.launch\t<id>` 后，经 Launcher 的 stdin 写入一行 `autoos.launch.result\t<id>\t<status>\t<detail>`，`status` 取 `ok`（新进程已起）、`focus`（已有窗口已置前）、`fail`（含具名原因）。`surface_client` 把它转成 `LaunchResult("<id>|<status>|<detail>")`。需要：Launcher surface 保留下行 writer（当前发送首帧后丢弃）、`auto_ui_tool` stdin 读者增加该文法（现只认 `"` 开头快照与退出词）、宿主在 `launch_or_activate` 成败处写回。
 2. **历史存储**。AV 轨 `storage.*` 缺省落到用户状态目录（如 `$XDG_STATE_HOME/autoos/<app_id>/storage.json`），或与 A2R 一致由桌面宿主按应用设置 `AUTO_VM_STORAGE_FILE`。本仓前端无法自行写该目录。
