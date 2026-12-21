@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-005
-status: reviewed
+status: archived
 feature_name: "M3 C06 · Launcher 真实启动、聚焦和卸载刷新"
 author: [Codex]
 created_at: 2026-12-20
@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-launcher/launcher]
-current_step: 5
+current_step: 6
 total_steps: 6
 ---
 
@@ -34,18 +34,18 @@ AV、A2R、XDG 状态目录、独立窗与 RQ、桌面服务。Spark 使用 Linu
 
 ## 4. 需求分析与背景调查
 
-[联合排期](../../../auto-lang/docs/design/strategy/v06-m3-delivery-roadmap.md#wave-4) · [状态与执行顺序](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md) · [当前合同](../specs/launcher/spark-desktop-activation.md)。规划时 auto-launcher 为 `326fd8b3b6`，语言仓为 `00145dec1b`，UI 为 `8d42e2d4df`，AutoOS 为 `cddc39e38b`。开工时重新核对实际采用提交、依赖锁与活动写入者。
+[联合排期](../../../../auto-lang/docs/design/strategy/v06-m3-delivery-roadmap.md#wave-4) · [状态与执行顺序](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md) · [当前合同](../../specs/launcher/spark-desktop-activation.md)。规划时 auto-launcher 为 `326fd8b3b6`，语言仓为 `00145dec1b`，UI 为 `8d42e2d4df`，AutoOS 为 `cddc39e38b`。开工时重新核对实际采用提交、依赖锁与活动写入者。
 
-[LAUNCHER-004](archive/004-m35-spark-launcher.md) 的 AV 窗口未接宿主结果。UI-282～285 已能链接 Launcher，仍须核真实 `surface_client`、调用结果和默认存储。OS 的 `7d20c1e886` 与产品 `326fd8b3` 不一致。
+[LAUNCHER-004](004-m35-spark-launcher.md) 的 AV 窗口未接宿主结果。UI-282～285 已能链接 Launcher，仍须核真实 `surface_client`、调用结果和默认存储。OS 的 `7d20c1e886` 与产品 `326fd8b3` 不一致。
 
 **前置和交接。** 用本机真实宿主与隔离目录中的应用样本（如 Notes）验证启动、聚焦和刷新。完整三应用串联由 OS-108 验，无需等待 B07、D04、C04、C05。
 
 **本案归档边界**　按用户 2026-12-21 的分工，Spark 在 Linux/ARM64 完成本案实现与实际验证。涉及 Aunix/ARM64 的应用验收由 Spark 的 OS-105 集中执行（KVM/QEMU），按清单和适用范围收件。Windows/x86-64 和 Aunix/x86-64 分别由 Win 端验收。四种结果按系统与架构分列。
 
-本案在 §9 或正式报告中给出提交、工具与依赖锁、可复建输入、命令、逐项预期和实测、首败与剩余项。核 [分平台交接表](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 中的接收计划和键后，可独立复审、合入及归档，无需下游运行或回签。缺少本机必验证据、真实失败未处置或未通过复审仍阻断本案。下游失败阻断对应验收和签收，具名回交修复并按同版重测。
+本案在 §9 或正式报告中给出提交、工具与依赖锁、可复建输入、命令、逐项预期和实测、首败与剩余项。核 [分平台交接表](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 中的接收计划和键后，可独立复审、合入及归档，无需下游运行或回签。缺少本机必验证据、真实失败未处置或未通过复审仍阻断本案。下游失败阻断对应验收和签收，具名回交修复并按同版重测。
 
-- **C06-A** → [OS-108 · D06](../../../auto-os/docs/plans/108-m3-release-candidate-freeze.md)、[OS-109 · J02](../../../auto-os/docs/plans/109-m3-installed-system-acceptance.md)。安装目录增删刷新、启动与二次聚焦、空目录与冲突 ID、迟到回执、拒绝不入历史、双用户重登和卸载失效。与 C05-A 共享联动场景并分列判据。
-- 本产品阶段件交 [OS-105 · S5b](../../../auto-os/docs/plans/105-m35-spark-apps-acceptance.md) 核 ARM64 来宾（S5b-K），由 [UI-278 · W3a](../../../auto-ui/docs/plans/278-m35-windows-ui-desktop-acceptance.md) 和 [OS-102 · W3b](../../../auto-os/docs/plans/102-m35-aunix-wayland-acceptance.md) 分别验 S5b-W 与 S5b-A 的适用项。
+- **C06-A** → [OS-108 · D06](../../../../auto-os/docs/plans/108-m3-release-candidate-freeze.md)、[OS-109 · J02](../../../../auto-os/docs/plans/109-m3-installed-system-acceptance.md)。安装目录增删刷新、启动与二次聚焦、空目录与冲突 ID、迟到回执、拒绝不入历史、双用户重登和卸载失效。与 C05-A 共享联动场景并分列判据。
+- 本产品阶段件交 [OS-105 · S5b](../../../../auto-os/docs/plans/105-m35-spark-apps-acceptance.md) 核 ARM64 来宾（S5b-K），由 [UI-278 · W3a](../../../../auto-ui/docs/plans/278-m35-windows-ui-desktop-acceptance.md) 和 [OS-102 · W3b](../../../../auto-os/docs/plans/102-m35-aunix-wayland-acceptance.md) 分别验 S5b-W 与 S5b-A 的适用项。
 
 ## 5. 详细设计
 
@@ -87,7 +87,7 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 - [x] T-03 · work · 接 T-02，验证重复、失效和卸载。 V-02、03，AC-02、03。
 - [x] T-04 · work · 接 T-03，完成本机启动反馈、目录与历史复验，交联动输入。V-04，AC-03。
 - [x] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-005.md`。AC-04。
-- [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-005.md`，更新排期引用，归档和守卫清理。AC-05。
+- [x] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-005.md`，更新排期引用，归档和守卫清理。AC-05。
 
 ## 9. 复审记录
 
@@ -109,7 +109,7 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
 
 ### 2026-12-21 · stage: new · PLAN-005 · revision: 2 · outcome: pass（仅分工修订） · next: work（T-02）
 
-用户确认两台主机、四种系统与架构组合。原计划 r1 文本 SHA-256 为 `3c801eba54fb63eebad888605a33384c38de7ee80b14c483124d02d71fc14349`。本次仅修订计划，未新增验证通过项。此前排期和等待条件保留作历史，当前按 §§4、6～8 及 [分平台交接表](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 执行。
+用户确认两台主机、四种系统与架构组合。原计划 r1 文本 SHA-256 为 `3c801eba54fb63eebad888605a33384c38de7ee80b14c483124d02d71fc14349`。本次仅修订计划，未新增验证通过项。此前排期和等待条件保留作历史，当前按 §§4、6～8 及 [分平台交接表](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#handoff) 执行。
 
 保留 T-01。真实宿主反馈未接线（host_receipt_wired=false）仍挡 T-02～04，核现有专树改动与 AV 的 XDG 历史、二次激活和目录刷新，单独的消费脚本不能代证。
 
@@ -145,12 +145,17 @@ SD-01 · 修改 `docs/specs/launcher/spark-desktop-activation.md`。补记已证
   - `a2r-independent`：**PASS**（PID `119537`、`0x5e00004`、`40825.1ms`、`host_receipt_wired=false`）
   - `a2r-rq`：**PASS**（PID `119718`、`0x5e00004`、`m35-005-a2r-rq`、`adopted=true`、`listener_gone=true`、`41393.7ms`、`host_receipt_wired=false`）
 - **如实保留边界（交下游）**：① `ui-desktop` 注册表启动时装载，安装态卸载刷新由 `C06-A`/`OS-108`/`OS-109` 验收（AV 在线刷新由 `test_06/10/11` 与 `host-integration` 覆盖）；② A2R 二进制尚未接 `surface_client`（`host_receipt_wired=false`）；③ `Launcher → Explorer → AutoTerm` 跨应用目录参数链交 `OS-108`/`OS-109`。
-- **`SD-01` 已更新**：[spark-desktop-activation.md](../specs/launcher/spark-desktop-activation.md)。
+- **`SD-01` 已更新**：[spark-desktop-activation.md](../../specs/launcher/spark-desktop-activation.md)。
 - **首轮试跑修正**：首次 `r16` 误未传 `--features ace-min,auto-ui-runtime/linux-x11`（`ui-desktop` 缺 X11）且未拷贝 `auto` 至 `ui-target/debug/`（`av-rq` 报 ENOENT），补齐后全部通过。
 
 ### 2026-12-21 · stage: review · PLAN-005 r2 · T-05 · outcome: **pass（5/6，转 T-06 归档与清理）**
 
-- 独立只读终审子代理（`30fa2d04-c28a-4292-afc9-f3aac64af3ca`）复核 `reviewed_commit: 8dd81e0c1d7eb79e1ac83d9f1d7eacbb42fa624a`，**`verdict: pass`**（0 项阻断发现，L-01～L-06 均为低/非阻断）；确认 `auto-ui@3d8df5e4` 与 `.wt/launcher-005/auto-ui` `a66a245c` 的 `patch-id` 完全一致；`SD-01` 确认通过。详情见 [docs/reviews/plan-005.md](../reviews/plan-005.md)。
+- 独立只读终审子代理（`30fa2d04-c28a-4292-afc9-f3aac64af3ca`）复核 `reviewed_commit: 8dd81e0c1d7eb79e1ac83d9f1d7eacbb42fa624a`，**`verdict: pass`**（0 项阻断发现，L-01～L-06 均为低/非阻断）；确认 `auto-ui@3d8df5e4` 与 `.wt/launcher-005/auto-ui` `a66a245c` 的 `patch-id` 完全一致；`SD-01` 确认通过。详情见 [docs/reviews/plan-005.md](../../reviews/plan-005.md)。
+
+### 2026-12-21 · stage: merge · PLAN-005 r2 · T-06 · outcome: **archived（Spark 6/6）**
+
+- 交付报告：[docs/reports/plan-005.md](../../reports/plan-005.md)；独立终审：[docs/reviews/plan-005.md](../../reviews/plan-005.md)（`pass`，L-01～L-06 非阻断）；`SD-01` 已更新。
+- 守卫清理：`.wt/launcher-005`（零软链，`auto-ui` `a66a245c` == `3d8df5e4` patch-id，`auto-os` `e0fbedc` 已落主，两合并分支已删）与 `plan-artifacts/plan-005/auto-launcher` 已按归档流程回收并更新 `.retention/policy.json`。
 
 ## 10. 待澄清事项与接口决策提案
 
