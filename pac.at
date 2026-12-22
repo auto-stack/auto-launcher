@@ -14,6 +14,8 @@ description: "Desktop launcher - palette/grid app search & launch (vue/vm)"
 
 scene: "ui"
 render: "vue"
+# OS-108 D06：已安装目录契约（src/back/api.at）——安装态清单与启动。
+api: "vm"
 front_port: 17842
 icon: "search"
 title: "Launcher"

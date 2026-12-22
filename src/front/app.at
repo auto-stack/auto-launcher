@@ -20,6 +20,8 @@
 // themes` 声明使包可解析，本 use 把包内 pub 主题收进收集链；无此行 themes
 // 树不注册，design.theme/follow 宿主候选都会在 C-11 未注册拒绝）。
 use themes.themes: Auto
+// OS-108 D06：安装态清单与启动（无桌面宿主注入时的目录来源）
+use back.api: launcher_installed_catalog
 
 widget App {
     msg {
@@ -144,6 +146,9 @@ widget App {
             "notes", "chat", "books", "music",
             "charts", "sys-monitor", "minesweeper", "auto edit"
         ]
+        // OS-108 D06：安装态标志（读到系统菜单目录即置 "1"）与平行 Exec 列表。
+        var installed str = "0"
+        var apps_exec = []
         var recent = []             // 启动名记录，最近在前，上限 5（storage 持久化）
         var last str = ""           // 最近一次启动（演示/断言锚）
 
@@ -579,6 +584,36 @@ widget App {
             .recent_n = .recent.len()
             if .recent.len() > 0 {
                 .recent_head = .recent[0]
+            }
+            // OS-108 D06：安装态读系统菜单目录生成清单（同宿主快照文法），替换 mock。
+            // 非安装态目录缺席 → 空清单 → 保持 mock 注册表，开发态行为不变。
+            let icat = launcher_installed_catalog().wait
+            var payload str = ""
+            var execs = []
+            if icat != "" {
+                let icat_lines = icat.split("\n")
+                var cli int = 0
+                while cli < icat_lines.len() {
+                    let icat_line = icat_lines[cli]
+                    let cols = icat_line.split("\t")
+                    if cols.len() == 5 {
+                        if cols[0] != "" && cols[2] != "" {
+                            if payload != "" {
+                                payload = payload + "\n"
+                            }
+                            payload = payload + cols[0] + "\t" + cols[0] + "\t" + "app-window" + "\t" + "system"
+                            execs.push(cols[1] + "\t" + cols[2] + "\t" + cols[3] + "\t" + cols[4])
+                        }
+                    }
+                    cli = cli + 1
+                }
+            }
+            if payload != "" {
+                .installed = "1"
+                .HostSnapshot(payload)
+                .apps_exec = execs
+                .visible = "1"
+                .__focus_input = "1"
             }
             .RecomputeAdmit()
             .ApplyFilter()
@@ -1787,6 +1822,31 @@ widget App {
                 }
                 oi = oi + 1
             }
+            // OS-108 D06：安装态无上行总线消费者，直接执行该条目的菜单 Exec 行。
+            if .installed == "1" && is_ql == 0 {
+                var exec_line str = ""
+                var ei int = 0
+                while ei < .apps_names.len() {
+                    if .apps_names[ei] == name {
+                        exec_line = "" + .apps_exec[ei]
+                    }
+                    ei = ei + 1
+                }
+                if exec_line == "" {
+                    .load_error = "selected item not in catalog"
+                    .actions_open = "0"
+                    return
+                }
+                let launch_fields = exec_line.split("\t")
+                let l_mode str = "" + launch_fields[0]
+                let l_launcher str = "" + launch_fields[1]
+                let l_root str = "" + launch_fields[2]
+                let l_rel str = "" + launch_fields[3]
+                if process.spawn([l_launcher, "--launch-installed", name, "--render-mode", l_mode, "--packages-root", l_root, "--release-manifest", l_rel]) != 0 {
+                    .launch_error = "launch failed: " + name
+                    return
+                }
+            }
             // LAUNCHER-005：历史提交抽成 CommitRecent；托管 apps 启动等宿主回执。
             if is_ql == 1 {
                 .__desktop_cmd = "open\t" + target
@@ -1794,7 +1854,7 @@ widget App {
                 .__desktop_cmd = "launch\t" + name
                 .launch_seq = .launch_seq + 1
             }
-            if .hosted == "1" && is_ql == 0 {
+            if .hosted == "1" && is_ql == 0 && .installed == "0" {
                 .pending_id = name
                 .pending_key = rec_key
             } else {

@@ -1,0 +1,85 @@
+// api.at — 028-launcher 已安装目录契约（OS-108 D06，承接 Launcher-005 T-04 余项）。
+//
+// 安装态二进制没有桌面宿主经接缝注入清单：本契约直接读系统菜单目录里由
+// 发行件生成的 `autonix-<id>-<mode>.desktop`，每个应用取一条（独立窗优先）。
+// 返回按行分隔的文本，每行 `id\ttitle\texec`；前端据此生成清单，并在 Enter 时
+// 执行该菜单的 Exec 行。开发态（无菜单目录）返回空串，前端保持原有 mock
+// 注册表，行为不变。
+//
+// ⚠ 结构纪律（沿 027-file-manager api.at）：端点体恒 thin，真实现住 impl_*。
+
+fn impl_app_dir() str {
+    let ov str = Env.get("LAUNCHER_APP_DIR")
+    if ov != "" {
+        return ov
+    }
+    return "/run/current-system/sw/share/applications"
+}
+
+fn field_of(text str, key str) str {
+    for line_raw in text.split("\n") {
+        let line str = "" + line_raw
+        let kv = line.split("=")
+        if kv.len() >= 2 {
+            if kv[0].trim() == key {
+                return kv[1].trim()
+            }
+        }
+    }
+    return ""
+}
+
+fn impl_catalog() str {
+    let dir str = impl_app_dir()
+    if !fs.is_dir(dir) {
+        return ""
+    }
+    let raw str = fs.read_dir(dir)
+    if raw == "" || raw == "[]" {
+        return ""
+    }
+    var out str = ""
+    for nm_raw in json.parse(raw) {
+        let nm str = "" + nm_raw
+        if nm.slice(0, 8) == "autonix-" && nm.contains("-independent.desktop") {
+            // File.read_text_range 返回 {"text": "...", "total": n} 的 JSON 文本，先取 text 字段。
+            let head = json.parse(File.read_text_range(fs.join(dir, nm), 0, 8192))
+            let text str = "" + head.text
+            let id str = field_of(text, "X-AutoOS-AppId")
+            let mode str = field_of(text, "X-AutoOS-RenderMode")
+            let exec_line str = field_of(text, "Exec")
+            if id != "" && mode != "" && exec_line != "" {
+                // Exec = <launcher> --launch-installed <id> --render-mode <mode> --packages-root <root> --release-manifest <rel>
+                let parts = exec_line.split(" ")
+                var launcher str = ""
+                var root str = ""
+                var rel str = ""
+                var pi int = 0
+                while pi < parts.len() {
+                    let part str = "" + parts[pi]
+                    if part == "--packages-root" && pi + 1 < parts.len() {
+                        root = "" + parts[pi + 1]
+                    }
+                    if part == "--release-manifest" && pi + 1 < parts.len() {
+                        rel = "" + parts[pi + 1]
+                    }
+                    pi = pi + 1
+                }
+                launcher = "" + parts[0]
+                if launcher != "" && root != "" && rel != "" {
+                    if out != "" {
+                        out = out + "\n"
+                    }
+                    out = out + id + "\t" + mode + "\t" + launcher + "\t" + root + "\t" + rel
+                }
+            }
+        }
+    }
+    return out
+}
+
+/// GET /api/launcher/catalog — 已安装应用清单（"" = 非安装态）
+#[api(method = "GET", path = "/api/launcher/catalog")]
+pub fn launcher_installed_catalog() str {
+    return impl_catalog()
+}
