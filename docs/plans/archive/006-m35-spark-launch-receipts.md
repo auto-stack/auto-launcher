@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-006
-status: reviewed
+status: archived
 feature_name: "M3.5 S5b · Launcher 三种窗口的真实启动、聚焦与回执"
 author: [Codex]
 created_at: 2026-12-22
@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-launcher/launcher, auto-ui/desktop-surface]
-current_step: 5
+current_step: 6
 total_steps: 6
 ---
 
@@ -18,7 +18,7 @@ total_steps: 6
 
 ## 0. 变更摘要
 
-承接 028-launcher 第 75、77、79 行。将窗口生命周期验证扩到搜索、回车启动、再次聚焦、失败反馈与进程去重。 2026-12-22 用户仅授权规划，未授权开工。原 [OS-105](../../../auto-os/docs/plans/archive/105-m35-spark-apps-acceptance.md) 保持归档，历史状态原样保存。
+承接 028-launcher 第 75、77、79 行。将窗口生命周期验证扩到搜索、回车启动、再次聚焦、失败反馈与进程去重。 2026-12-22 用户仅授权规划，未授权开工。原 [OS-105](../../../../auto-os/docs/plans/archive/105-m35-spark-apps-acceptance.md) 保持归档，历史状态原样保存。
 
 ## 1. 目标
 
@@ -34,10 +34,10 @@ Spark Linux/ARM64，AV、A2R、X11/Xvfb、RQ、AutoUI 桌面通道、Python 3、
 
 ## 4. 需求分析与背景调查
 
-- [M3.5 S5b](../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b) · [联合排期](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#spark) · [首发范围](../../../auto-os/docs/specs/release/m3-release-app-scope.md) · [OS-105 报告](../../../auto-os/docs/reports/plan-105.md)。
-- [原始台账](../../../auto-os/docs/reports/plan-105-spark-ledger.json) 绑定 auto-os `09a90ca8`。文中序号按 `rows` 从 1 起，复验按入口、后端、窗型、场景与采用版本匹配。非首发 89 行按 2026-12-22 裁定移交 [M8 完成后](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#after-m8)，不扩大本案范围。
-- [Launcher-005](../reports/plan-005.md)、[启动规范](../specs/launcher/spark-desktop-activation.md)。`a75bb87e` 的 AV 独立窗有真实 ok → focus 记录。其余三行只验启动退出，`host_receipt_wired=false`。A2R 尚缺 `surface_client` 通道，脚本注入回执只用于协议反控。
-- `src/front/app.at` 已有 `LaunchResult`、`CommitRecent` 和 IME 守卫。`tests/verify_spark_launcher.py` 有 `host-integration` 及四种模式。接 [OS-110](../../../auto-os/docs/plans/110-m35-spark-window-validation.md) T-02 的 CLI、宿主和隔离清单样例。与桌面适配工作并行时避免双写 `host/desktop/src/`，不要求 Explorer 或 Config 新版先交付。
+- [M3.5 S5b](../../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md#s5b) · [联合排期](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#spark) · [首发范围](../../../../auto-os/docs/specs/release/m3-release-app-scope.md) · [OS-105 报告](../../../../auto-os/docs/reports/plan-105.md)。
+- [原始台账](../../../../auto-os/docs/reports/plan-105-spark-ledger.json) 绑定 auto-os `09a90ca8`。文中序号按 `rows` 从 1 起，复验按入口、后端、窗型、场景与采用版本匹配。非首发 89 行按 2026-12-22 裁定移交 [M8 完成后](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md#after-m8)，不扩大本案范围。
+- [Launcher-005](../../reports/plan-005.md)、[启动规范](../../specs/launcher/spark-desktop-activation.md)。`a75bb87e` 的 AV 独立窗有真实 ok → focus 记录。其余三行只验启动退出，`host_receipt_wired=false`。A2R 尚缺 `surface_client` 通道，脚本注入回执只用于协议反控。
+- `src/front/app.at` 已有 `LaunchResult`、`CommitRecent` 和 IME 守卫。`tests/verify_spark_launcher.py` 有 `host-integration` 及四种模式。接 [OS-110](../../../../auto-os/docs/plans/archive/110-m35-spark-window-validation.md) T-02 的 CLI、宿主和隔离清单样例。与桌面适配工作并行时避免双写 `host/desktop/src/`，不要求 Explorer 或 Config 新版先交付。
 
 ## 5. 详细设计
 
@@ -49,7 +49,7 @@ Spark Linux/ARM64，AV、A2R、X11/Xvfb、RQ、AutoUI 桌面通道、Python 3、
 
 SD-01 · 拟更新 `docs/specs/launcher/spark-desktop-activation.md` §3，补齐三种窗口真实回执、失败与重复处理规则，以及可证明聚焦的依据。线上卸载刷新和目录传参的安装态范围保持不变。关联 AC-02、03。
 
-**路线交接**　把可重放的清单摘要、请求和窗口归属、目标结果交 [OS-111](../../../auto-os/docs/plans/111-m35-aunix-arm64-first-apps.md)、1420，安装态 C06-A 归 OS-108、109。 由排期维护者更新 S5b 分工与采用版本，产品计划不并发改联合排期。Windows/x86-64 与 Aunix/x86-64 均由 Win 集中验收，不作为本案归档条件。
+**路线交接**　把可重放的清单摘要、请求和窗口归属、目标结果交 [OS-111](../../../../auto-os/docs/plans/111-m35-aunix-arm64-first-apps.md)、1420，安装态 C06-A 归 OS-108、109。 由排期维护者更新 S5b 分工与采用版本，产品计划不并发改联合排期。Windows/x86-64 与 Aunix/x86-64 均由 Win 集中验收，不作为本案归档条件。
 
 ## 6. 测试设计
 
@@ -77,7 +77,7 @@ SD-01 · 拟更新 `docs/specs/launcher/spark-desktop-activation.md` §3，补�
 - [x] T-03 · work · 接 T-02，扩展 `tests/verify_spark_launcher.py` 和 `tests/ace_acceptance.py`，核真实窗口及进程、失败反控。V-01～04，AC-01～03。
 - [x] T-04 · work · 接 T-03，复验三行及 AV 对照，核清理与交接。V-02～04，AC-02、03。
 - [x] T-05 · review · 接 T-01～04，独立复核 AC-01～03 与 §6 全部正反例，查遗漏、告警、回收及规范影响，填写 §9 与影响字段。AC-04。
-- [ ] T-06 · merge · 接 T-05 通过，核冻结差额及必要复验，落实 §5，新增 `docs/reports/plan-006.md`，交接并归档至 `docs/plans/archive/`。核材料与进程归属，按仓规清理。AC-05。
+- [x] T-06 · merge · 接 T-05 通过，核冻结差额及必要复验，落实 §5，新增 `docs/reports/plan-006.md`，交接并归档至 `docs/plans/archive/`。核材料与进程归属，按仓规清理。AC-05。
 
 ## 9. 复审记录
 
@@ -108,7 +108,9 @@ SD-01 · 拟更新 `docs/specs/launcher/spark-desktop-activation.md` §3，补�
 - **§10 澄清闭环**：已通过宿主下行 `autoos.surface.caps\tlaunch_seq=1` 协商 + 可选 `\t<seq>` 解决同 ID 过期回执反例；旧宿主/旧客户端自动降级 2 列请求与 3 列回执，零破坏性变更。
 - **待决门禁**：T-05 独立终审、T-06 `auto-ui/master` 落盘、`SD-01` 规范增量、`docs/reports/plan-006.md`、归档及隔离物与 worktree 清理。
 
-2026-12-23 · stage: review · PLAN-006 r1 · review_scope: final · outcome: pass · `reviewed_commit`: `auto-launcher@eca9ce7c512a` + `auto-ui@9d24709ba9c1` · 独立只读终审（`c2a32d84-6cb8-42be-a6ae-25b3cfd472b3`）核验 AC-01～AC-04、§6 V-01～V-04 原始取证、哈希/时间戳一致性、V-04 负控原件拒收与隔离清洁度，0 项阻断发现（5 项低/非阻断观察），`SD-01` 评估通过。详见 [独立终审记录](../reviews/plan-006.md)。`next: merge`（T-06）。
+2026-12-23 · stage: review · PLAN-006 r1 · review_scope: final · outcome: pass · `reviewed_commit`: `auto-launcher@eca9ce7c512a` + `auto-ui@9d24709ba9c1` · 独立只读终审（`c2a32d84-6cb8-42be-a6ae-25b3cfd472b3`）核验 AC-01～AC-04、§6 V-01～V-04 原始取证、哈希/时间戳一致性、V-04 负控原件拒收与隔离清洁度，0 项阻断发现（5 项低/非阻断观察），`SD-01` 评估通过。详见 [独立终审记录](../../reviews/plan-006.md)。`next: merge`（T-06）。
+
+2026-12-23 · stage: merge · PLAN-006 r1 · checkpoints: `prepared` → `landed` → `canonical_verified` → `archived` · `auto-ui` `launcher-006`（`9d24709ba9c155cffc5b3bc2cd850b52a4c86a7d`）已无损快进至 `auto-ui/master`（主检出 `spark-desktop-parity` 未受影响）；`auto-launcher` 已落实 `SD-01`（[spark-desktop-activation.md](../../specs/launcher/spark-desktop-activation.md)）、新增 [交付报告](../../reports/plan-006.md) 并归档至 `docs/plans/archive/006-m35-spark-launch-receipts.md`（6/6，`status: archived`）。待执行 `cleaned` 专树与隔离构件回收并补记最终清理回执。
 
 ## 10. 待澄清事项
 
