@@ -96,6 +96,13 @@ def run_ace_launcher(
                 raise AssertionError(f"missing evidence.json\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}")
             if ev.get("errors"):
                 raise AssertionError(f"unexpected ACE errors: {ev['errors']}")
+        storage_file = tmp_dir / "state" / "autoos" / "launcher" / "storage.json"
+        if ev is not None:
+            ev["_storage_json"] = (
+                json.loads(storage_file.read_text(encoding="utf-8"))
+                if storage_file.is_file()
+                else None
+            )
         return res, ev
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -382,6 +389,120 @@ class LauncherAceAcceptanceTests(unittest.TestCase):
         self.assertEqual(st["pending_id"], "", st)
         self.assertEqual(st["recent_n"], 1, st)
         self.assertNotEqual(st["recent_head"], "", st)
+
+    # ---- PLAN-006: same-ID stale seq rejection, timeout/retry, IME guard, pruned storage ----
+
+    def test_13_same_id_stale_seq_receipt_rejected(self) -> None:
+        """Stale/zero/malformed seq receipts for the SAME app ID never satisfy a newer launch."""
+        # Issue request #1 for notes-b, then re-open and issue request #2 for notes-b.
+        st = self._hosted_pick(
+            "18:send:0:Open,21:send:0:SetQ:笔记,24:send:0:MoveDown,27:send:0:Pick,"
+            "31:send:0:LaunchResult:notes-b|fail|stale fail|1,"
+            "34:send:0:LaunchResult:notes-b|ok|stale pid|1,"
+            "37:send:0:LaunchResult:notes-b|ok|zero seq|0,"
+            "40:send:0:LaunchResult:notes-b|ok|bad seq|abc",
+            hold_ms=4200,
+        )
+        self.assertEqual(st["launch_seq"], 2, st)
+        self.assertEqual(st["pending_id"], "notes-b", st)
+        self.assertEqual(st["pending_seq"], 2, st)
+        self.assertEqual(st["recent_n"], 0, st)
+        self.assertEqual(st["last_status"], "", st)
+        self.assertEqual(st["launch_error"], "", st)
+
+        # Matching seq #2 commits cleanly.
+        st_ok = self._hosted_pick(
+            "18:send:0:Open,21:send:0:SetQ:笔记,24:send:0:MoveDown,27:send:0:Pick,"
+            "31:send:0:LaunchResult:notes-b|fail|stale fail|1,"
+            "35:send:0:LaunchResult:notes-b|ok|pid 200|2",
+            hold_ms=4200,
+        )
+        self.assertEqual(st_ok["recent_n"], 1, st_ok)
+        self.assertEqual(st_ok["recent_head"], "notes-b", st_ok)
+        self.assertEqual(st_ok["last_status"], "ok", st_ok)
+        self.assertEqual(st_ok["launch_error"], "", st_ok)
+        self.assertEqual(st_ok["pending_id"], "", st_ok)
+        self.assertEqual(st_ok["pending_seq"], 0, st_ok)
+
+    def test_14_launch_timeout_and_retry_recovery(self) -> None:
+        """Pending receipt timeout clears pending without writing recent; retry succeeds."""
+        st = self._hosted_pick(
+            "18:send:0:LaunchTimeout:seq=99,"
+            "22:send:0:LaunchTimeout:seq=1,"
+            "26:send:0:LaunchResult:notes-b|ok|late after timeout|1",
+            hold_ms=3600,
+        )
+        self.assertEqual(st["last_status"], "timeout", st)
+        self.assertEqual(st["launch_error"], "launch receipt timeout", st)
+        self.assertEqual(st["pending_id"], "", st)
+        self.assertEqual(st["pending_seq"], 0, st)
+        self.assertEqual(st["recent_n"], 0, st)
+
+        st_retry = self._hosted_pick(
+            "18:send:0:LaunchTimeout:seq=1,"
+            "22:send:0:Open,25:send:0:SetQ:笔记,28:send:0:MoveDown,31:send:0:Pick,"
+            "35:send:0:LaunchResult:notes-b|ok|pid 300|2",
+            hold_ms=4200,
+        )
+        self.assertEqual(st_retry["launch_seq"], 2, st_retry)
+        self.assertEqual(st_retry["last_status"], "ok", st_retry)
+        self.assertEqual(st_retry["launch_error"], "", st_retry)
+        self.assertEqual(st_retry["recent_n"], 1, st_retry)
+        self.assertEqual(st_retry["recent_head"], "notes-b", st_retry)
+
+    def test_15_ime_composing_blocks_enter_dispatch(self) -> None:
+        """IME composition suppresses Pick dispatch; clearing composition allows dispatch."""
+        _, ev_blocked = run_ace_launcher(
+            script=(
+                "4:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes\nnotes-b\t笔记\tnotebook\tnotes,"
+                "8:send:0:SetQ:笔记,11:send:0:MoveDown,14:send:0:SetImeComposing:on,17:send:0:Pick"
+            ),
+            hold_ms=3200,
+            min_frames=3,
+            tick_ms=60,
+        )
+        st_blocked = inst_states(ev_blocked)
+        self.assertEqual(st_blocked["launch_seq"], 0, st_blocked)
+        self.assertEqual(st_blocked["__desktop_cmd"], "", st_blocked)
+        self.assertEqual(st_blocked["pending_id"], "", st_blocked)
+
+        _, ev_ok = run_ace_launcher(
+            script=(
+                "4:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes\nnotes-b\t笔记\tnotebook\tnotes,"
+                "8:send:0:SetQ:笔记,11:send:0:MoveDown,14:send:0:SetImeComposing:on,17:send:0:Pick,"
+                "20:send:0:SetImeComposing:off,23:send:0:Pick"
+            ),
+            hold_ms=3500,
+            min_frames=3,
+            tick_ms=60,
+        )
+        st_ok = inst_states(ev_ok)
+        self.assertEqual(st_ok["launch_seq"], 1, st_ok)
+        self.assertEqual(st_ok["__desktop_cmd"], "launch\tnotes-b", st_ok)
+        self.assertEqual(st_ok["pending_id"], "notes-b", st_ok)
+        self.assertEqual(st_ok["pending_seq"], 1, st_ok)
+
+    def test_16_pruned_recent_persists_to_storage(self) -> None:
+        """Pruning an uninstalled app from recent writes the updated slots to storage."""
+        _, ev = run_ace_launcher(
+            script=(
+                "4:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes\nnotes-b\t笔记\tnotebook\tnotes,"
+                "8:send:0:SetQ:笔记,11:send:0:MoveDown,14:send:0:Pick,"
+                "18:send:0:LaunchResult:notes-b|ok|pid 1|1,"
+                "22:send:0:Open,"
+                "26:send:0:HostSnapshot:notes-a\t笔记\tnotebook\tnotes"
+            ),
+            hold_ms=3800,
+            min_frames=3,
+            tick_ms=60,
+        )
+        assert ev is not None
+        st = inst_states(ev)
+        self.assertEqual(st["recent_n"], 0, st)
+        self.assertEqual(st["recent_head"], "", st)
+        stored = ev.get("_storage_json")
+        self.assertIsInstance(stored, dict, ev)
+        self.assertEqual(stored.get("launcher.recent_apps.0"), "", stored)
 
 
 if __name__ == "__main__":

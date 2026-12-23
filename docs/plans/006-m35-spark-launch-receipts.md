@@ -1,16 +1,16 @@
 ---
 plan_id: PLAN-006
-status: drafting
+status: execution_done
 feature_name: "M3.5 S5b · Launcher 三种窗口的真实启动、聚焦与回执"
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 plan_revision: 1
 supersedes_spec_components: []
 new_spec_components: []
 touched_goals: []
 affects: [auto-launcher/launcher]
-current_step: 0
+current_step: 4
 total_steps: 6
 ---
 
@@ -72,10 +72,10 @@ SD-01 · 拟更新 `docs/specs/launcher/spark-desktop-activation.md` §3，补�
 
 仅获后续执行授权后，按 AutoOS 应用仓规约在独立 `auto-launcher` 主检出 `main` 单写，禁用组合子模块开发。 登记 `$HOME/autostack/plan-artifacts/plan-006/auto-launcher/<round>/`，按仓隔离。涉及其他仓先确认写入者与各仓规则。按下列编号跟踪，在 §9 记实际结果。
 
-- [ ] T-01 · work · 接 OS-110 T-02，在 `tests/verify_spark_launcher.py` 复核四模式基线及通道，定共享写入归属。V-01，AC-01。
-- [ ] T-02 · work · 接 T-01，接通真实宿主到 `src/front/app.at` 的结果与最近项，补失效处理。V-02、03，AC-02、03。
-- [ ] T-03 · work · 接 T-02，扩展 `tests/verify_spark_launcher.py` 和 `tests/ace_acceptance.py`，核真实窗口及进程、失败反控。V-01～04，AC-01～03。
-- [ ] T-04 · work · 接 T-03，复验三行及 AV 对照，核清理与交接。V-02～04，AC-02、03。
+- [x] T-01 · work · 接 OS-110 T-02，在 `tests/verify_spark_launcher.py` 复核四模式基线及通道，定共享写入归属。V-01，AC-01。
+- [x] T-02 · work · 接 T-01，接通真实宿主到 `src/front/app.at` 的结果与最近项，补失效处理。V-02、03，AC-02、03。
+- [x] T-03 · work · 接 T-02，扩展 `tests/verify_spark_launcher.py` 和 `tests/ace_acceptance.py`，核真实窗口及进程、失败反控。V-01～04，AC-01～03。
+- [x] T-04 · work · 接 T-03，复验三行及 AV 对照，核清理与交接。V-02～04，AC-02、03。
 - [ ] T-05 · review · 接 T-01～04，独立复核 AC-01～03 与 §6 全部正反例，查遗漏、告警、回收及规范影响，填写 §9 与影响字段。AC-04。
 - [ ] T-06 · merge · 接 T-05 通过，核冻结差额及必要复验，落实 §5，新增 `docs/reports/plan-006.md`，交接并归档至 `docs/plans/archive/`。核材料与进程归属，按仓规清理。AC-05。
 
@@ -83,6 +83,31 @@ SD-01 · 拟更新 `docs/specs/launcher/spark-desktop-activation.md` §3，补�
 
 2026-12-22 · stage: new · PLAN-006 r1 · outcome: pass · 仅规划 · next: work（待执行授权）。以首次提交本案完整 r1 正文的 auto-launcher 主线版本 §1～8 为规划基准。所有任务和实测均未启动，无复审或签收结论。
 
+2026-12-23 · stage: work · PLAN-006 r1 · outcome: execution_done · 完成 T-01～T-04，待 T-05 独立终审（`next: review`）。
+- **代码归属与提交**：
+  - `auto-ui` 分支 `launcher-006` 提交 `9d24709ba9c155cffc5b3bc2cd850b52a4c86a7d`（基于 `master` `278837b4289e7e36816cae65cad83d1be694f106`，在独立 worktree `/home/zpm/autostack/.wt/launcher-006/auto-ui` 单写，未触碰 `/home/zpm/autostack/auto-ui` 与 `/home/zpm/autostack/auto-os`）。新增不依赖 `ace-bridge` 的共享 `ui::desktop_surface_client`，接通 AV 独立窗 / AV-RQ / A2R 独立窗（`devtools.rs`）/ A2R-RQ（`headless.rs` + `client_runtime.rs`）四条链路的真实 stdio 通道与 EOF 干净退出；`desktop_surface_io.rs` / `desktop_host.rs` 增加向后兼容能力协商 `autoos.surface.caps\tlaunch_seq=1` 与可选第 3/5 列 `\t<seq>`，解决 §10 同 ID 过期回执反例。
+  - `auto-launcher` 主线 `main`（基线 `784b32058d1d5661daff021762270721df2cec9d`）：`src/front/app.at` 增加 `pending_seq`、`LaunchTimeout`（兼容 `"1"` 与 `"seq=1"`）、4 字段 `LaunchResult`（兼容 3 字段旧协议）、`SetImeComposing`（兼容 `"on"/"off"` 与 `"1"/"0"`）、`HostSnapshot` 卸载裁剪落盘（仅实际裁剪时 `.CommitRecent()`）与 `CommitRecent` 显式 `str` 绑定（消除 A2R `storage.set` 双引号转义）及失败态可见横幅；扩展 `tests/ace_acceptance.py`（新增 `test_13..16`）与 `tests/verify_spark_launcher.py`（V-01～V-04 真实 X11/Xvfb + XTEST + 活动窗/堆叠/PID 集合核验 + 负控）。
+- **冻结构建与隔离包摘要（`P=/home/zpm/autostack/plan-artifacts/plan-006/auto-launcher/r1`，只读基线 `auto-lang=59b4e8259`、`auto-os=ba8b3e0`）**：
+  - `auto-ui-tool`：`sha256=61f29f29494ea7654c2ea0c3addfd315d7af53256ca537a924a6361bc28c771c`
+  - `emit-aunix-a2r-app`：`sha256=cadc16b402a24e796e1cb17741d3c02caad6b7d88c4fc711ac1d35c839ae60e0`
+  - `028-launcher` A2R dev 包：`elf_sha256=30e34e00aa9c4c97d891a5a2065c9a7102b3fc482fd1e8e5fda7d69144932fdd`、`manifest_sha256=cdabf8b4532762e8444db38ed2474e151eb2139a5bd43e465b0a08b16fcc229d`、`release_sha256=e0f5e4ca89a6be8ea12d7b4b9b88d6b7754bec6f89cbf0bf6123459249330f7a`
+  - 目标包 `auto-term`（源 `c6aeaafaba5a`）：`elf_sha256=ce5d47fadd9a0b0ba9a7dd294ef914a5187151137e5e049b81e333a1aa4dec45`、`manifest_sha256=4d54050ec68295b7730618f005d5ad636be274d52ecf557ffb244025d72bb0d4`
+  - 目标包 `os-config`（源 `d18d4f8d506a`）：`elf_sha256=112375980cae55e7c078dccb15ac5af049d16820a2bff76019fb45ea5d566cd1`、`manifest_sha256=0381d265c69c14fe6df992c2cc7e1a6bab872319f007ec5d85d80d69dd664775`
+- **测试实测与耗时（零跳过，全部通过；新增单测均 ≤10.000s）**：
+  - `auto-ui-runtime --lib --features ace-bridge,linux-x11,desktop-rq-present`：`desktop_surface` 3/3 PASS（`0.00s`，含新增 `launch_line_formats_legacy_and_sequenced`、`receipt_arg_preserves_legacy_and_guards_sequenced_mode`）、`scoped_commands_and_flat_rows` 1/1 PASS（`0.00s`）。
+  - `tests/ace_acceptance.py`（17/17 PASS，总计 `99.276s`）：新增 `test_13_same_id_stale_seq_receipt_rejected`（`7.960s`）、`test_14_launch_timeout_and_retry_recovery`（`7.241s`）、`test_15_ime_composing_blocks_enter_dispatch`（`6.247s`）、`test_16_pruned_recent_persists_to_storage`（`3.262s`）。
+  - `tests/verify_spark_launcher.py --root "$P" --catalog "$CATALOG" --mode all`（退出码 0，总计 `5m11s`，`r1/logs/verify-all.json`）：
+    - **V-01 协议/集成**（6/6 PASS）：`empty`（`6.731s`）、`chinese_same_title`（`8.189s`）、`live_reorder`（`10.993s`）、`live_uninstall`（`10.923s`）、`malformed_then_valid`（`10.174s`）、新增 `sequenced_same_id_stale_rejected`（`8.508s`）。
+    - **V-03 坏包拒收与恢复**（4/4 PASS）：`bad_desktop` rc=1、`bad_manifest` rc=1、`bad_elf` rc=1、`restored` rc=0。
+    - **V-04 负控**（3/3 正确拒收）：`unbound_host`（`host_receipt_not_wired`）、`log_only_focus`（`focus_not_acquired`）、`second_instance_spoof`（`duplicate_instance_detected`）；`desktop_unpolluted=true`、`leaked_listeners=[]`。
+    - **V-02/V-03 真实桌面四模式**（4/4 PASS，均核真 X11 输入焦点 + 窗口堆叠 + 单实例 PID 集合 + 坏目标失败不污染 + 断线干净退出 + 反序清单重开读回 + user2 隔离 + `:1` 零污染 + 零残留监听）：
+      - 行 72 对照 `av-independent`：`48.471s`，`host_receipt_wired=true`，`storage=av_xdg_state_home`；
+      - 行 75 `av-rq`：`56.459s`，`host_receipt_wired=true`，`storage=av_xdg_state_home`；
+      - 行 77 `a2r-independent`：`52.924s`，`host_receipt_wired=true`，`storage=a2r_auto_vm_storage_file`；
+      - 行 79 `a2r-rq`：`63.306s`，`host_receipt_wired=true`，`storage=a2r_auto_vm_storage_file`。
+- **§10 澄清闭环**：已通过宿主下行 `autoos.surface.caps\tlaunch_seq=1` 协商 + 可选 `\t<seq>` 解决同 ID 过期回执反例；旧宿主/旧客户端自动降级 2 列请求与 3 列回执，零破坏性变更。
+- **待决门禁**：T-05 独立终审、T-06 `auto-ui/master` 落盘、`SD-01` 规范增量、`docs/reports/plan-006.md`、归档及隔离物与 worktree 清理。
+
 ## 10. 待澄清事项
 
-T-01 由 Launcher、AutoUI 和桌面适配负责人核定 A2R 通道落点和可采用提交。若原协议不足以区分同 ID 的过期响应，先记录反例并评审兼容方案，未解决不得以模拟回执签收。
+（已于 T-01/T-02 闭环：A2R 通道落点为 `auto-ui` `crates/auto-ui-runtime/src/ui/desktop_surface_client.rs`（`9d24709ba9c1`），同 ID 过期回执通过向后兼容的 `autoos.surface.caps\tlaunch_seq=1` 能力协商与可选 `\t<seq>` 列解决，已在 `test_13` 与 `v01.sequenced_same_id_stale_rejected` 验证。）

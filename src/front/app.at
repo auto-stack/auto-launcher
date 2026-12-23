@@ -31,7 +31,7 @@ widget App {
         SetAppsOk(str), SetQlOk(str), SetImeComposing(str), RestoreProviders,
         RunActionKind(str), ReceiveProvider(str), ClickRow(str), ClickGrid(str),
         DispatchProviders, RecomputeAdmit, SetAppsVer(str), SetAppsPerm(str), SetQlVer(str), SetQlPerm(str),
-        LaunchResult(str), CommitRecent
+        LaunchResult(str), LaunchTimeout(str), CommitRecent
     }
 
     model {
@@ -68,13 +68,15 @@ widget App {
         var load_state str = "ready"   // ready | loading | error | empty
         var load_error str = ""
         var stale_selection str = "0"  // "1"=selected item removed on live refresh; require re-select
-        // LAUNCHER-005：托管模式历史由宿主回执驱动。Launch 只登记 pending，
-        // LaunchResult(ok|focus) 才提交，fail 丢弃；过期/重复回执忽略。
-        // 回执文法 `id|status|detail`（status: ok|focus|fail）。
+        // LAUNCHER-005 / PLAN-006：托管模式历史由宿主回执驱动。Launch 只登记
+        // pending（含 pending_seq 关联本笔 launch_seq），LaunchResult(ok|focus)
+        // 才提交，fail/timeout 丢弃；错 ID、同 ID 过期 seq、重复或未知状态忽略。
+        // 回执文法 `id|status|detail`（兼容旧宿主）或 `id|status|detail|seq`。
         var pending_id str = ""
         var pending_key str = ""
-        var last_status str = ""    // 最近一次回执 status；无回执保持 ""
-        var launch_error str = ""    // 最近一次 fail 的 detail
+        var pending_seq int = 0
+        var last_status str = ""    // 最近一次回执 status（ok|focus|fail|timeout）；无回执保持 ""
+        var launch_error str = ""    // 最近一次 fail/timeout 的 detail
         var recent_n int = 0         // recent 条数（标量镜像，供验收观测）
         var recent_head str = ""     // recent[0]（标量镜像）
         // 动作菜单（T-03）：Ctrl+Enter 打开；Esc 先关菜单
@@ -377,6 +379,9 @@ widget App {
                             }
                             text "Esc close" { style: "text-xs text-muted-foreground" }
                             text .partial_note { style: "text-xs text-destructive" }
+                            if .launch_error != "" {
+                                text .launch_error { style: "text-xs text-destructive" }
+                            }
                             text .count { style: "ml-auto text-xs text-muted-foreground" }
                         }
                     }
@@ -741,12 +746,19 @@ widget App {
                 }
                 rki = rki + 1
             }
+            var pruned_recent int = 0
+            if kept_recent.len() < .recent.len() {
+                pruned_recent = 1
+            }
             .recent = kept_recent
             .recent_n = .recent.len()
             if .recent.len() > 0 {
                 .recent_head = .recent[0]
             } else {
                 .recent_head = ""
+            }
+            if pruned_recent == 1 {
+                .CommitRecent()
             }
             if prev_visible == "1" {
                 // Live refresh while open: keep valid identity, refuse stale removed target.
@@ -1539,7 +1551,11 @@ widget App {
         }
 
         .SetImeComposing(v) -> {
-            .ime_composing = v
+            if v == "1" || v == "on" || v == "true" {
+                .ime_composing = "1"
+            } else {
+                .ime_composing = "0"
+            }
         }
 
         // 动作菜单：按当前模式取目标（R6-P1 grid 不得读 palette ranked）
@@ -1857,9 +1873,11 @@ widget App {
             if .hosted == "1" && is_ql == 0 && .installed == "0" {
                 .pending_id = name
                 .pending_key = rec_key
+                .pending_seq = .launch_seq
             } else {
                 .pending_id = ""
                 .pending_key = ""
+                .pending_seq = 0
                 .recent = nr
                 .CommitRecent()
             }
@@ -1875,31 +1893,58 @@ widget App {
             .ApplyFilter()
         }
 
-        // LAUNCHER-005：历史五槽落 storage（018/025 先例；AV 为内存字段，A2R 走
-        // AUTO_VM_STORAGE_FILE，默认 XDG 绑定属跨仓）。
+        // LAUNCHER-005 / PLAN-006：历史五槽落 storage（AV 经 auto-ui
+        // ace_app_storage 落 $XDG_STATE_HOME/autoos/<app_id>/storage.json；
+        // A2R 走 AUTO_VM_STORAGE_FILE 或按 cwd 哈希的默认文件）。
         .CommitRecent -> {
             var cr = .recent
             .recent_n = cr.len()
             if cr.len() > 0 {
-                .recent_head = cr[0]
+                var s0 str = cr[0]
+                .recent_head = s0
+                storage.set("launcher.recent_apps.0", s0)
             } else {
                 .recent_head = ""
+                storage.set("launcher.recent_apps.0", "")
             }
-            if cr.len() > 0 { storage.set("launcher.recent_apps.0", cr[0]) } else { storage.set("launcher.recent_apps.0", "") }
-            if cr.len() > 1 { storage.set("launcher.recent_apps.1", cr[1]) } else { storage.set("launcher.recent_apps.1", "") }
-            if cr.len() > 2 { storage.set("launcher.recent_apps.2", cr[2]) } else { storage.set("launcher.recent_apps.2", "") }
-            if cr.len() > 3 { storage.set("launcher.recent_apps.3", cr[3]) } else { storage.set("launcher.recent_apps.3", "") }
-            if cr.len() > 4 { storage.set("launcher.recent_apps.4", cr[4]) } else { storage.set("launcher.recent_apps.4", "") }
+            if cr.len() > 1 {
+                var s1 str = cr[1]
+                storage.set("launcher.recent_apps.1", s1)
+            } else {
+                storage.set("launcher.recent_apps.1", "")
+            }
+            if cr.len() > 2 {
+                var s2 str = cr[2]
+                storage.set("launcher.recent_apps.2", s2)
+            } else {
+                storage.set("launcher.recent_apps.2", "")
+            }
+            if cr.len() > 3 {
+                var s3 str = cr[3]
+                storage.set("launcher.recent_apps.3", s3)
+            } else {
+                storage.set("launcher.recent_apps.3", "")
+            }
+            if cr.len() > 4 {
+                var s4 str = cr[4]
+                storage.set("launcher.recent_apps.4", s4)
+            } else {
+                storage.set("launcher.recent_apps.4", "")
+            }
         }
 
-        // LAUNCHER-005：宿主启动回执 `id|status|detail`。只认当前 pending 的 id；
-        // ok/focus 提交历史，fail 丢弃且不写历史；重复或过期回执无副作用。
+        // LAUNCHER-005 / PLAN-006：宿主启动回执 `id|status|detail`（兼容旧宿主）
+        // 或 `id|status|detail|seq`。只认当前 pending 的 id，携带 seq 时还必须
+        // 匹配 pending_seq，防止同 ID 迟到回执串扰新请求；ok/focus 提交历史，
+        // fail 丢弃且不写历史；重复、错序或未知状态无副作用。
         .LaunchResult(inbound) -> {
             var rid str = ""
             var rstatus str = ""
             var rdetail str = ""
+            var rseq_str str = ""
             var s1 int = -1
             var s2 int = -1
+            var s3 int = -1
             var si int = 0
             while si < inbound.len() {
                 if inbound.slice(si, si + 1) == "|" {
@@ -1908,6 +1953,10 @@ widget App {
                     } else {
                         if s2 < 0 {
                             s2 = si
+                        } else {
+                            if s3 < 0 {
+                                s3 = si
+                            }
                         }
                     }
                 }
@@ -1921,10 +1970,41 @@ widget App {
                 rstatus = inbound.slice(s1 + 1, inbound.len())
             } else {
                 rstatus = inbound.slice(s1 + 1, s2)
-                rdetail = inbound.slice(s2 + 1, inbound.len())
+                if s3 < 0 {
+                    rdetail = inbound.slice(s2 + 1, inbound.len())
+                } else {
+                    rdetail = inbound.slice(s2 + 1, s3)
+                    rseq_str = inbound.slice(s3 + 1, inbound.len())
+                }
             }
             if .pending_id == "" || rid != .pending_id {
                 return
+            }
+            if s3 >= 0 {
+                if rseq_str == "" {
+                    return
+                }
+                var rseq int = 0
+                var rseq_valid int = 1
+                var rki int = 0
+                while rki < rseq_str.len() {
+                    let ch = rseq_str.slice(rki, rki + 1)
+                    if ch == "0" { rseq = rseq * 10 }
+                    else if ch == "1" { rseq = rseq * 10 + 1 }
+                    else if ch == "2" { rseq = rseq * 10 + 2 }
+                    else if ch == "3" { rseq = rseq * 10 + 3 }
+                    else if ch == "4" { rseq = rseq * 10 + 4 }
+                    else if ch == "5" { rseq = rseq * 10 + 5 }
+                    else if ch == "6" { rseq = rseq * 10 + 6 }
+                    else if ch == "7" { rseq = rseq * 10 + 7 }
+                    else if ch == "8" { rseq = rseq * 10 + 8 }
+                    else if ch == "9" { rseq = rseq * 10 + 9 }
+                    else { rseq_valid = 0 }
+                    rki = rki + 1
+                }
+                if rseq_valid == 0 || rseq <= 0 || rseq != .pending_seq {
+                    return
+                }
             }
             if rstatus == "ok" || rstatus == "focus" {
                 .last_status = rstatus
@@ -1952,6 +2032,49 @@ widget App {
             }
             .pending_id = ""
             .pending_key = ""
+            .pending_seq = 0
+        }
+
+        // PLAN-006：在途启动请求等待宿主回执超时。清空 pending 以便用户重试，
+        // 不写入 recent；携带非空 seq（`1` 或 `seq=1`）时仅作用于对应 pending_seq。
+        .LaunchTimeout(seq_raw) -> {
+            if .pending_id == "" {
+                return
+            }
+            var seq_str str = seq_raw
+            if seq_str.len() >= 4 {
+                if seq_str.slice(0, 4) == "seq=" {
+                    seq_str = seq_str.slice(4, seq_str.len())
+                }
+            }
+            if seq_str != "" {
+                var tseq int = 0
+                var tvalid int = 1
+                var ti int = 0
+                while ti < seq_str.len() {
+                    let ch = seq_str.slice(ti, ti + 1)
+                    if ch == "0" { tseq = tseq * 10 }
+                    else if ch == "1" { tseq = tseq * 10 + 1 }
+                    else if ch == "2" { tseq = tseq * 10 + 2 }
+                    else if ch == "3" { tseq = tseq * 10 + 3 }
+                    else if ch == "4" { tseq = tseq * 10 + 4 }
+                    else if ch == "5" { tseq = tseq * 10 + 5 }
+                    else if ch == "6" { tseq = tseq * 10 + 6 }
+                    else if ch == "7" { tseq = tseq * 10 + 7 }
+                    else if ch == "8" { tseq = tseq * 10 + 8 }
+                    else if ch == "9" { tseq = tseq * 10 + 9 }
+                    else { tvalid = 0 }
+                    ti = ti + 1
+                }
+                if tvalid == 0 || tseq <= 0 || tseq != .pending_seq {
+                    return
+                }
+            }
+            .last_status = "timeout"
+            .launch_error = "launch receipt timeout"
+            .pending_id = ""
+            .pending_key = ""
+            .pending_seq = 0
         }
 
         // R-01：provider 健康位（"1"=ok / "0"=fail）；驱动失败隔离与 error 态
