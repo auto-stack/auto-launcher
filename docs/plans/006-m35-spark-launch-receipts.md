@@ -1,16 +1,16 @@
 ---
 plan_id: PLAN-006
-status: execution_done
+status: reviewed
 feature_name: "M3.5 S5b · Launcher 三种窗口的真实启动、聚焦与回执"
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-supersedes_spec_components: []
+supersedes_spec_components: [docs/specs/launcher/spark-desktop-activation.md]
 new_spec_components: []
 touched_goals: []
-affects: [auto-launcher/launcher]
-current_step: 4
+affects: [auto-launcher/launcher, auto-ui/desktop-surface]
+current_step: 5
 total_steps: 6
 ---
 
@@ -76,7 +76,7 @@ SD-01 · 拟更新 `docs/specs/launcher/spark-desktop-activation.md` §3，补�
 - [x] T-02 · work · 接 T-01，接通真实宿主到 `src/front/app.at` 的结果与最近项，补失效处理。V-02、03，AC-02、03。
 - [x] T-03 · work · 接 T-02，扩展 `tests/verify_spark_launcher.py` 和 `tests/ace_acceptance.py`，核真实窗口及进程、失败反控。V-01～04，AC-01～03。
 - [x] T-04 · work · 接 T-03，复验三行及 AV 对照，核清理与交接。V-02～04，AC-02、03。
-- [ ] T-05 · review · 接 T-01～04，独立复核 AC-01～03 与 §6 全部正反例，查遗漏、告警、回收及规范影响，填写 §9 与影响字段。AC-04。
+- [x] T-05 · review · 接 T-01～04，独立复核 AC-01～03 与 §6 全部正反例，查遗漏、告警、回收及规范影响，填写 §9 与影响字段。AC-04。
 - [ ] T-06 · merge · 接 T-05 通过，核冻结差额及必要复验，落实 §5，新增 `docs/reports/plan-006.md`，交接并归档至 `docs/plans/archive/`。核材料与进程归属，按仓规清理。AC-05。
 
 ## 9. 复审记录
@@ -107,6 +107,8 @@ SD-01 · 拟更新 `docs/specs/launcher/spark-desktop-activation.md` §3，补�
       - 行 79 `a2r-rq`：`63.306s`，`host_receipt_wired=true`，`storage=a2r_auto_vm_storage_file`。
 - **§10 澄清闭环**：已通过宿主下行 `autoos.surface.caps\tlaunch_seq=1` 协商 + 可选 `\t<seq>` 解决同 ID 过期回执反例；旧宿主/旧客户端自动降级 2 列请求与 3 列回执，零破坏性变更。
 - **待决门禁**：T-05 独立终审、T-06 `auto-ui/master` 落盘、`SD-01` 规范增量、`docs/reports/plan-006.md`、归档及隔离物与 worktree 清理。
+
+2026-12-23 · stage: review · PLAN-006 r1 · review_scope: final · outcome: pass · `reviewed_commit`: `auto-launcher@eca9ce7c512a` + `auto-ui@9d24709ba9c1` · 独立只读终审（`c2a32d84-6cb8-42be-a6ae-25b3cfd472b3`）核验 AC-01～AC-04、§6 V-01～V-04 原始取证、哈希/时间戳一致性、V-04 负控原件拒收与隔离清洁度，0 项阻断发现（5 项低/非阻断观察），`SD-01` 评估通过。详见 [独立终审记录](../reviews/plan-006.md)。`next: merge`（T-06）。
 
 ## 10. 待澄清事项
 
