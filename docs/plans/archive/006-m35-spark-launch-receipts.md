@@ -110,7 +110,7 @@ SD-01 · 拟更新 `docs/specs/launcher/spark-desktop-activation.md` §3，补�
 
 2026-12-23 · stage: review · PLAN-006 r1 · review_scope: final · outcome: pass · `reviewed_commit`: `auto-launcher@eca9ce7c512a` + `auto-ui@9d24709ba9c1` · 独立只读终审（`c2a32d84-6cb8-42be-a6ae-25b3cfd472b3`）核验 AC-01～AC-04、§6 V-01～V-04 原始取证、哈希/时间戳一致性、V-04 负控原件拒收与隔离清洁度，0 项阻断发现（5 项低/非阻断观察），`SD-01` 评估通过。详见 [独立终审记录](../../reviews/plan-006.md)。`next: merge`（T-06）。
 
-2026-12-23 · stage: merge · PLAN-006 r1 · checkpoints: `prepared` → `landed` → `canonical_verified` → `archived` · `auto-ui` `launcher-006`（`9d24709ba9c155cffc5b3bc2cd850b52a4c86a7d`）已无损快进至 `auto-ui/master`（主检出 `spark-desktop-parity` 未受影响）；`auto-launcher` 已落实 `SD-01`（[spark-desktop-activation.md](../../specs/launcher/spark-desktop-activation.md)）、新增 [交付报告](../../reports/plan-006.md) 并归档至 `docs/plans/archive/006-m35-spark-launch-receipts.md`（6/6，`status: archived`）。待执行 `cleaned` 专树与隔离构件回收并补记最终清理回执。
+2026-12-23 · stage: merge · PLAN-006 r1 · checkpoints: `prepared` → `landed` → `canonical_verified` → `archived` → `cleaned` · `auto-ui` `launcher-006`（`9d24709ba9c155cffc5b3bc2cd850b52a4c86a7d`）已无损快进至 `auto-ui/master`（主检出 `spark-desktop-parity` 未受影响）；`auto-launcher` 已落实 `SD-01`（[spark-desktop-activation.md](../../specs/launcher/spark-desktop-activation.md)）、新增 [交付报告](../../reports/plan-006.md) 并归档至 `docs/plans/archive/006-m35-spark-launch-receipts.md`（6/6，`status: archived`，归档提交 `62ad7f4ca2a1`）。已完成受守卫清理：`.wt/launcher-006/`（9 个 worktree，26,866 文件 / 928,987,562 字节，0 符号链接）与已合入分支 `auto-ui:launcher-006` 已移除；`plan-artifacts/plan-006/auto-launcher`（60,021 文件 / 39,705,272,711 字节，0 符号链接，`2.151s`）已回收并登记于 `/home/zpm/autostack/plan-artifacts/.retention/policy.json`（`status: deleted`）；残留进程与监听为 0。PLAN-006 全流程闭环完成。
 
 ## 10. 待澄清事项
 

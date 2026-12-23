@@ -67,5 +67,5 @@
 
 ## 4. 清理与保留说明
 
-- 专树 `/home/zpm/autostack/.wt/launcher-006/` 核验零符号链接、`auto-ui` 分支 `launcher-006`（`9d24709ba9c1`）已无损快进合入 `auto-ui/master`，全部 worktree 与已合入分支按规清理；主检出 `/home/zpm/autostack/auto-ui`（`spark-desktop-parity`）与 `/home/zpm/autostack/auto-os`（`spark-desktop-parity`）全程未触碰。
-- 隔离产物目录 `/home/zpm/autostack/plan-artifacts/plan-006/auto-launcher` 的全部摘要、耗时与关键事件已沉淀至本报告、复审记录及归档计划，随后按 `/home/zpm/autostack/plan-artifacts/.retention/policy.json` 完成回收清理（最终清理计数见归档计划 §9 `cleaned` 检查点）。
+- 专树 `/home/zpm/autostack/.wt/launcher-006/`（9 个 worktree，26,866 文件 / 928,987,562 字节，核验 0 符号链接）与已合入分支 `auto-ui:launcher-006`（`9d24709ba9c1`，已无损快进至 `auto-ui/master`）已全部移除；主检出 `/home/zpm/autostack/auto-ui`（`spark-desktop-parity`）与 `/home/zpm/autostack/auto-os`（`spark-desktop-parity`）全程未触碰。
+- 隔离产物目录 `/home/zpm/autostack/plan-artifacts/plan-006/auto-launcher`（60,021 文件 / 39,705,272,711 字节，0 符号链接，耗时 `2.151s`）已完成回收清理，并更新 `/home/zpm/autostack/plan-artifacts/.retention/policy.json`（`status: deleted`，归档提交 `62ad7f4ca2a1`）；残留进程与 socket 为 0。
