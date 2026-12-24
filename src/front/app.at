@@ -801,6 +801,7 @@ widget App {
         .Open -> {
             .visible = "1"
             .mode = "palette"
+            .q = ""
             .sel = 0
             .sel_result_id = ""
             .sel_provider = ""
@@ -826,6 +827,9 @@ widget App {
         }
 
         .SetQ(t) -> {
+            if .visible != "1" {
+                return
+            }
             .q = t
             .stale_selection = "0"
             .load_error = ""
@@ -1858,8 +1862,13 @@ widget App {
                 let l_launcher str = "" + launch_fields[1]
                 let l_root str = "" + launch_fields[2]
                 let l_rel str = "" + launch_fields[3]
-                if process.spawn([l_launcher, "--launch-installed", name, "--render-mode", l_mode, "--packages-root", l_root, "--release-manifest", l_rel]) != 0 {
-                    .launch_error = "launch failed: " + name
+                if Env.track() == "vm" {
+                    if process.spawn([l_launcher, "--launch-installed", name, "--render-mode", l_mode, "--packages-root", l_root, "--release-manifest", l_rel]) != 0 {
+                        .launch_error = "launch failed: " + name
+                        return
+                    }
+                } else {
+                    .launch_error = "launch failed: installed launch requires vm/a2r runtime"
                     return
                 }
             }

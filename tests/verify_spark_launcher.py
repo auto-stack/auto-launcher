@@ -419,11 +419,13 @@ class X11InputDriver:
         self.dpy.sync()
         time.sleep(0.03)
 
-    def type_and_enter(self, text: str) -> None:
+    def type_and_enter(
+        self, text: str, char_delay: float = 0.05, enter_delay: float = 0.4
+    ) -> None:
         for ch in text:
             self.tap(ord(ch))
-            time.sleep(0.05)
-        time.sleep(0.4)
+            time.sleep(char_delay)
+        time.sleep(enter_delay)
         self.tap(RETURN_KEYSYM)
 
 
@@ -1192,6 +1194,189 @@ def test_v04_negative_controls(
     }
 
 
+def test_v05_installed_launch_contract(
+    root: pathlib.Path, tool: pathlib.Path, maker: pathlib.Path, catalog: pathlib.Path
+) -> dict[str, Any]:
+    """V-02/OS-113: verify Env.track() guard keeps AV safe and preserves A2R --launch-installed argv/failure."""
+    src = APP_ENTRY.read_text(encoding="utf-8")
+    assert 'if Env.track() == "vm"' in src, "process.spawn must be guarded by Env.track() == \"vm\""
+    spawn_lines = [i + 1 for i, l in enumerate(src.splitlines()) if "process.spawn(" in l]
+    assert len(spawn_lines) == 1, f"unexpected process.spawn occurrences: {spawn_lines}"
+    idx = spawn_lines[0] - 1
+    window_ctx = "\n".join(src.splitlines()[max(0, idx - 3): idx + 2])
+    assert 'Env.track() == "vm"' in window_ctx, f"process.spawn not guarded: {window_ctx}"
+    for flag in ("--launch-installed", "--render-mode", "--packages-root", "--release-manifest"):
+        assert flag in src.splitlines()[idx], f"missing installed-launch flag {flag}"
+
+    rdir = root / "verify-v05-installed"
+    if rdir.exists():
+        shutil.rmtree(rdir)
+    rdir.mkdir(parents=True, exist_ok=True)
+    _, l_info = resolve_catalog_targets(catalog)
+    l_pkg = pathlib.Path(l_info["pkg"]).resolve()
+    l_rel = pathlib.Path(l_info["release"]).resolve()
+    env_base = make_isolated_env(rdir / "ok", x11=True)
+
+    # 1) Positive A2R installed launch: temporary LAUNCHER_APP_DIR with recording stub
+    stub = rdir / "record-stub.sh"
+    argv_log = rdir / "ok" / "argv.log"
+    stub.write_text(
+        f'#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "{argv_log}"\nexit 0\n',
+        encoding="utf-8",
+    )
+    os.chmod(stub, 0o755)
+    app_dir_ok = rdir / "ok" / "apps"
+    app_dir_ok.mkdir(parents=True, exist_ok=True)
+    fake_root = str(rdir / "ok" / "pkgs")
+    fake_rel = str(rdir / "ok" / "probe.release.json")
+    (app_dir_ok / "autonix-probe-independent.desktop").write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Probe\n"
+        "X-AutoOS-AppId=probe\n"
+        "X-AutoOS-RenderMode=independent\n"
+        f"Exec={stub} --launch-installed probe --render-mode independent --packages-root {fake_root} --release-manifest {fake_rel}\n",
+        encoding="utf-8",
+    )
+    expected_argv = [
+        "--launch-installed", "probe",
+        "--render-mode", "independent",
+        "--packages-root", fake_root,
+        "--release-manifest", fake_rel,
+    ]
+    with PrivateXvfb(rdir / "xvfb.log") as xvfb:
+        # 1a) Positive A2R installed launch (Enter triggers .Launch -> process.spawn stub)
+        env_ok = make_isolated_env(rdir / "ok", x11=True, display=xvfb.display)
+        env_ok["LAUNCHER_APP_DIR"] = str(app_dir_ok)
+        env_ok["AUTO_VM_WINDOW"] = "1280x800"
+        storage_ok = pathlib.Path(env_ok["XDG_STATE_HOME"]) / "autoos" / "launcher" / "a2r-storage.json"
+        env_ok["AUTO_VM_STORAGE_FILE"] = str(storage_ok)
+        p_ok = subprocess.Popen(
+            [str(maker), "launch-dev", "--package-target", "spark-arm64-dev", "--pkg", str(l_pkg), "--release", str(l_rel), "--render-mode", "independent"],
+            cwd=str(REPO_ROOT), env=env_ok, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        try:
+            dl = time.monotonic() + 15.0
+            win_ok = None
+            while time.monotonic() < dl:
+                _, wins = find_x11_windows_for_tree(p_ok.pid, display=xvfb.display)
+                if wins:
+                    win_ok = wins[0]
+                    break
+                if p_ok.poll() is not None:
+                    break
+                time.sleep(0.1)
+            assert win_ok is not None, f"installed A2R launcher did not open window: rc={p_ok.poll()}"
+            time.sleep(0.8)
+            raise_and_focus_x11_window(xvfb.display, win_ok)
+            time.sleep(0.2)
+            kb = X11InputDriver(xvfb.display)
+            try:
+                kb.tap(0xFF0D)  # Return
+            finally:
+                kb.close()
+            dl2 = time.monotonic() + 8.0
+            while time.monotonic() < dl2 and not argv_log.is_file():
+                time.sleep(0.1)
+            assert argv_log.is_file(), "installed A2R launch did not invoke stub"
+            actual_argv = [l for l in argv_log.read_text(encoding="utf-8").splitlines() if l]
+            assert actual_argv == expected_argv, f"installed argv mismatch: {actual_argv} != {expected_argv}"
+        finally:
+            terminate_tree(p_ok, timeout=5.0)
+
+        # 1b) Failure branch A2R installed launch: nonexistent launcher executable -> spawn returns -1, recent NOT committed
+        app_dir_fail = rdir / "fail" / "apps"
+        app_dir_fail.mkdir(parents=True, exist_ok=True)
+        missing_exec = str(rdir / "fail" / "no-such-launcher-bin")
+        (app_dir_fail / "autonix-probe-independent.desktop").write_text(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=Probe\n"
+            "X-AutoOS-AppId=probe\n"
+            "X-AutoOS-RenderMode=independent\n"
+            f"Exec={missing_exec} --launch-installed probe --render-mode independent --packages-root {fake_root} --release-manifest {fake_rel}\n",
+            encoding="utf-8",
+        )
+        env_fail = make_isolated_env(rdir / "fail", x11=True, display=xvfb.display)
+        env_fail["LAUNCHER_APP_DIR"] = str(app_dir_fail)
+        env_fail["AUTO_VM_WINDOW"] = "1280x800"
+        storage_fail = pathlib.Path(env_fail["XDG_STATE_HOME"]) / "autoos" / "launcher" / "a2r-storage.json"
+        env_fail["AUTO_VM_STORAGE_FILE"] = str(storage_fail)
+        p_fail = subprocess.Popen(
+            [str(maker), "launch-dev", "--package-target", "spark-arm64-dev", "--pkg", str(l_pkg), "--release", str(l_rel), "--render-mode", "independent"],
+            cwd=str(REPO_ROOT), env=env_fail, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        try:
+            dl = time.monotonic() + 15.0
+            win_fail = None
+            while time.monotonic() < dl:
+                _, wins = find_x11_windows_for_tree(p_fail.pid, display=xvfb.display)
+                if wins:
+                    win_fail = wins[0]
+                    break
+                if p_fail.poll() is not None:
+                    break
+                time.sleep(0.1)
+            assert win_fail is not None, f"installed failure launcher did not open window: rc={p_fail.poll()}"
+            time.sleep(0.8)
+            raise_and_focus_x11_window(xvfb.display, win_fail)
+            time.sleep(0.2)
+            kb = X11InputDriver(xvfb.display)
+            try:
+                kb.tap(0xFF0D)  # Return
+            finally:
+                kb.close()
+            time.sleep(1.0)
+            st_fail = read_storage_json(storage_fail)
+            head_fail = (st_fail or {}).get("launcher.recent_apps.0", "")
+            assert head_fail == "", f"failed installed launch must not commit recent: {st_fail}"
+        finally:
+            terminate_tree(p_fail, timeout=5.0)
+
+        # 1c) AV installed-launch guard control: entering installed branch on AV sets launch_error without process.spawn or recent commit
+        av_ev = rdir / "av-guard" / "evidence.json"
+        env_av = make_isolated_env(rdir / "av-guard", x11=True, display=xvfb.display)
+        env_av["LAUNCHER_APP_DIR"] = str(app_dir_ok)
+        env_av["AUTO_UI_ENGINE"] = "ace"
+        env_av["AUTO_UI_ACE_BIN"] = str(tool)
+        env_av["AUTO_UI_EVIDENCE_PATH"] = str(av_ev)
+        env_av["AUTO_UI_HOLD_MS"] = "6000"
+        env_av["AUTO_UI_MIN_FRAMES"] = "4"
+        env_av["AUTO_UI_TICK_INTERVAL_MS"] = "120"
+        env_av["AUTO_UI_SCRIPT"] = "4:send:0:Launch:probe"
+        argv_log_av = rdir / "ok" / "argv.log"
+        if argv_log_av.exists():
+            argv_log_av.unlink()
+        p_av = subprocess.Popen(
+            [str(tool), "--internal-vm-exec-ace", str(APP_ENTRY)],
+            cwd=str(REPO_ROOT), env=env_av, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        try:
+            rc_av = p_av.wait(timeout=30)
+            err_av = p_av.stderr.read() if p_av.stderr else ""
+        finally:
+            terminate_tree(p_av, timeout=5.0)
+        assert rc_av == 0, f"AV installed-launch guard crashed: rc={rc_av} stderr={err_av[-500:]}"
+        assert not argv_log_av.exists(), "AV track must never execute process.spawn"
+        ev_data = json.loads(av_ev.read_text(encoding="utf-8")) if av_ev.is_file() else {}
+        s0 = (ev_data.get("sessions") or [{}])[0]
+        ps0 = (s0.get("package_states") or [{}])[0]
+        av_state = dict(ps0) if ps0 else {}
+        assert not ev_data.get("errors"), f"AV reported errors: {ev_data.get('errors')}"
+        assert av_state.get("recent_head", "") in ("", None), f"AV guard committed recent: {av_state}"
+
+    return {
+        "status": "pass",
+        "source_guard_line": spawn_lines[0],
+        "positive_argv": expected_argv,
+        "failure_branch_no_recent": True,
+        "av_guard_no_spawn": True,
+    }
+
+
 # ---------------------------------------------------------------------------
 # V-02 + V-03 + V-04: Real 4-mode end-to-end desktop host session
 # ---------------------------------------------------------------------------
@@ -1457,7 +1642,10 @@ def run_x11_mode(
                 # Search row sits directly under the h-24 (96px) top spacer inside the palette window.
                 xinput.click(wx + ww // 2, wy + 124)
                 time.sleep(0.15)
-                xinput.type_and_enter(query)
+                if mode == "av-rq":
+                    xinput.type_and_enter(query, char_delay=0.18, enter_delay=0.5)
+                else:
+                    xinput.type_and_enter(query)
             else:
                 xinput.tap(RETURN_KEYSYM)
 
@@ -1522,7 +1710,7 @@ def run_x11_mode(
 
             # ---- Phase 2: Re-summon, search target B + Enter -> cold launch target B (moves focus away) ----
             send_surface_snapshot(launcher_proc, catalog_snapshot)
-            time.sleep(0.3)
+            wait_for_palette_open(launcher_win)
             drive_query_and_enter(xinput, launcher_win, t_b["query"])
             launches = wait_for_launch_lines(lines, 2, timeout=15.0)
             assert len(launches) == 2, f"expected 2nd launch ({t_b['id']}), got {launches}"
@@ -1561,7 +1749,7 @@ def run_x11_mode(
 
             # ---- Phase 3: Re-summon, search target A + Enter -> FOCUS existing win_a (NO 2nd instance) ----
             send_surface_snapshot(launcher_proc, catalog_snapshot)
-            time.sleep(0.3)
+            wait_for_palette_open(launcher_win)
             focus_before_refocus = get_input_focus_window(xvfb.display)
             assert focus_before_refocus != win_a, "focus must be away from target A before refocus"
             drive_query_and_enter(xinput, launcher_win, t_a["query"])
@@ -1848,6 +2036,7 @@ def main() -> int:
             ("v01", lambda: test_v01_host_channel(root, tool)),
             ("v03", lambda: test_v03_corrupt_packages_and_recovery(root, maker, catalog)),
             ("v04_negatives", lambda: test_v04_negative_controls(root, tool, maker, catalog)),
+            ("v05_installed", lambda: test_v05_installed_launch_contract(root, tool, maker, catalog)),
         ):
             res = fn()
             report["results"][key] = res
