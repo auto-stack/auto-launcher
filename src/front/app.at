@@ -161,6 +161,46 @@ widget App {
         var ql_kinds = ["url", "url", "path"]
         var ql_lns = ["gh", "docs", "downloads"]
         var ql_lts = ["github", "autoos docs", "downloads"]
+
+        // ---- PLAN-115 (ACS-16B): Capability alias & action search provider ----
+        // Routes via explicit `acs.route/1` without appending fields to legacy `launch\t<id>`.
+        var cap_admit str = "1"
+        var acs_route_seq int = 0
+        var acs_route_cmd str = ""
+        var last_route_key str = ""
+        var last_route_view str = ""
+        var last_route_target str = ""
+        var cap_keys = [
+            "downloads", "clipboard", "syslog", "quick-lookup", "screenshot",
+            "notes", "work-items", "settings", "install", "acs-studio"
+        ]
+        var cap_titles = [
+            "下载管理 · Downloads (ACS)", "剪贴板 · Clipboard (ACS)",
+            "系统日志 · System Log (ACS)", "快查 · Quick Lookup (ACS)",
+            "截图 · Screenshot (ACS)", "笔记 · Notes (ACS)",
+            "待办 · Work Items (ACS)", "系统设置 · Settings (ACS)",
+            "软件安装 · Install (ACS)", "ACS Studio · 系统能力中心"
+        ]
+        var cap_aliases = [
+            "downloads 下载 后台下载 download autoget download brick",
+            "clipboard 剪贴板 复制粘贴 copy paste",
+            "syslog 日志 系统日志 log diagnostics",
+            "quick-lookup 快查 划词 查词 lookup",
+            "screenshot 截图 截屏 capture",
+            "notes 笔记 015-notes",
+            "work-items 待办 任务 todo",
+            "settings 系统设置 设置 auto-os-config",
+            "install 软件安装 安装 automan",
+            "acs-studio acs studio 系统能力 能力中心 acs"
+        ]
+        var cap_views = [
+            "detail", "detail", "detail", "detail", "detail",
+            "detail", "detail", "detail", "detail", "gallery"
+        ]
+        var cap_targets = [
+            "acs-studio", "acs-studio", "acs-studio", "acs-studio", "acs-studio",
+            "acs-studio", "acs-studio", "acs-studio", "acs-studio", "acs-studio"
+        ]
     }
 
     // auto-os/PLAN-057 T-02：主题设计默认（独立默认腿）。theme="Auto" 经 pac
@@ -1230,6 +1270,32 @@ widget App {
                     }
                 }
 
+                // PLAN-115 (ACS-16B): Capability aliases & actions search (non-empty query)
+                if .cap_admit == "1" {
+                    var csi int = 0
+                    var ncap int = .cap_keys.len()
+                    while csi < ncap {
+                        var ck str = .cap_keys[csi]
+                        var cal str = .cap_aliases[csi]
+                        var ctier int = 99
+                        if ck == ql {
+                            ctier = 0
+                        }
+                        if ctier == 99 {
+                            if cal.contains(ql) {
+                                ctier = 1
+                            }
+                        }
+                        var cscore int = ctier * 1000000 + csi + 32
+                        if ctier >= 99 {
+                            cscore = 99000000
+                        }
+                        var csrow = { name: ck, title: .cap_titles[csi], icon: "sparkles", category: "system", score: cscore, color: "#5f8d78", provider: "capabilities", target: .cap_targets[csi] + "|" + ck + "|" + .cap_views[csi], pk: "capabilities|" + ck }
+                        scored.push(csrow)
+                        csi = csi + 1
+                    }
+                }
+
                 // 选择排序输出（score_key 升序；99000000 = 不匹配；
                 // 同 key 按注册序 si 稳定）。
                 var n int = scored.len()
@@ -1807,6 +1873,43 @@ widget App {
                 if .ql_admit != "1" {
                     return
                 }
+            }
+            // PLAN-115 (ACS-16B): Capability route intent uses explicit `acs.route/1`
+            // without touching legacy `launch\t<id>` or passing route params to a shell.
+            if .sel_provider == "capabilities" {
+                if .cap_admit != "1" {
+                    return
+                }
+                let rparts = .sel_target.split("|")
+                var r_app str = "acs-studio"
+                var r_key str = name
+                var r_view str = "detail"
+                if rparts.len() >= 3 {
+                    r_app = "" + rparts[0]
+                    r_key = "" + rparts[1]
+                    r_view = "" + rparts[2]
+                }
+                if r_key == "acs-studio" {
+                    r_key = "downloads"
+                }
+                .acs_route_seq = .acs_route_seq + 1
+                var seq_s str = f"${.acs_route_seq}"
+                .acs_route_cmd = "acs.route/1\t" + seq_s + "\t" + r_app + "\t" + r_key + "\t" + r_view + "\tlauncher"
+                .last_route_target = r_app
+                .last_route_key = r_key
+                .last_route_view = r_view
+                .last = name
+                .visible = "0"
+                .actions_open = "0"
+                .q = ""
+                .sel = 0
+                .sel_result_id = ""
+                .sel_provider = ""
+                .sel_target = ""
+                .query_id = .query_id + 1
+                .active_query_id = .query_id
+                .ApplyFilter()
+                return
             }
             if .sel_provider == "" {
                 return
